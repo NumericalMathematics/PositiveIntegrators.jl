@@ -1127,8 +1127,13 @@ end
         # values, so that the primal values agree with a Float64 solve. The in-place
         # schemes fill the right-hand side of the cache of LinearSolve.jl in place; the
         # cache for dual numbers must use the updated values.
+        # The agreement is not bitwise: `muladd` allows but does not require fusion, and
+        # the compiler decides separately for the Float64 and the dual version of a
+        # scheme (e.g., the in-place SSPMPRK43 differs by one ulp on x86-64 with
+        # Julia 1.13).
         dual_value = final_value(alg, Dual(1.0, 1.0); static, inplace)
-        @test ForwardDiff.value(dual_value) === final_value(alg, 1.0; static, inplace)
+        float_value = final_value(alg, 1.0; static, inplace)
+        @test ForwardDiff.value(dual_value)≈float_value rtol=8 * eps()
 
         derivative = ForwardDiff.derivative(p -> final_value(alg, p; static, inplace), 1.0)
         if alg isa MPE
