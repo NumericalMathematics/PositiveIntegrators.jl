@@ -539,7 +539,8 @@ end
                                  (SMatrix{n, n}(P), SVector{n}(σ), SVector{n}(b),
                                   d === nothing ? nothing : SVector{n}(d)))
             x, solved = PositiveIntegrators.basic_patankar_step(bk, Pk, σk, dt,
-                                                                LUFactorization(), dk)
+                                                                LUFactorization(), nothing,
+                                                                dk)
             @test solved
             @test isapprox(x, x_ref; rtol = 1.0e-13)
             @test all(>(0), x)
@@ -557,7 +558,8 @@ end
                                                                   alias_b = true),
                          assumptions = LinearSolve.OperatorAssumptions(true))
             x = zeros(n)
-            @test PositiveIntegrators.basic_patankar_step!(x, b, Pk, d, σ, dt, cache)
+            @test PositiveIntegrators.basic_patankar_step!(x, b, Pk, d, σ, dt, cache,
+                                                           nothing)
             @test isapprox(x, x_ref; rtol = 1.0e-13)
             # the output may alias the Patankar weight denominators
             Pk = copy(cache.A)
@@ -565,7 +567,7 @@ end
                     Pk isa SparseMatrixCSC ? nonzeros(sparse(P)) : P)
             σ_alias = copy(σ)
             @test PositiveIntegrators.basic_patankar_step!(σ_alias, b, Pk, d, σ_alias, dt,
-                                                           cache)
+                                                           cache, nothing)
             @test isapprox(σ_alias, x_ref; rtol = 1.0e-13)
         end
     end
@@ -609,7 +611,7 @@ end
         for M in (M_dense, M_static, M_tri, M_sparse, M_alias)
             @test Matrix(M) ≈ M_ref
             x, solved = PositiveIntegrators.patankar_solve(copy(M), rhs, σ,
-                                                           LUFactorization())
+                                                           LUFactorization(), nothing)
             @test solved
             @test x ≈ x_ref
         end
@@ -638,7 +640,8 @@ end
                              assumptions = LinearSolve.OperatorAssumptions(true))
                 σc = copy(σ)
                 x = alias ? σc : zeros(3)
-                @test PositiveIntegrators.basic_patankar_step!(x, b, Pc, d, σc, dt, cache)
+                @test PositiveIntegrators.basic_patankar_step!(x, b, Pc, d, σc, dt, cache,
+                                                               nothing)
                 @test x ≈ x_ref
             end
         end
@@ -679,7 +682,8 @@ end
             @test isnan(M[2, 2])
             @test all(iszero, M[[1, 3], 2])
             for linsolve in (LUFactorization(), SVDFactorization())
-                x, solved = PositiveIntegrators.patankar_solve(copy(M), rhs, σ, linsolve)
+                x, solved = PositiveIntegrators.patankar_solve(copy(M), rhs, σ, linsolve,
+                                                               nothing)
                 @test !solved
             end
         end
@@ -688,7 +692,7 @@ end
                                                               alias_b = true),
                      assumptions = LinearSolve.OperatorAssumptions(true))
         @test !PositiveIntegrators.basic_patankar_step!(zeros(3), b, cache.A, dd, copy(σ),
-                                                        dt, cache)
+                                                        dt, cache, nothing)
     end
 
     # The MPDeC builders add σ to the diagonal after the production and destruction
@@ -791,7 +795,8 @@ end
     for (Pk, σk, bk) in ((P, σ, b), (Tridiagonal(P), σ, b),
                          (SMatrix{n, n}(P), SVector{n}(σ), SVector{n}(b)))
         x, solved = PositiveIntegrators.basic_patankar_step(bk, Pk, σk, dt,
-                                                            LUFactorization(), nothing)
+                                                            LUFactorization(), nothing,
+                                                            nothing)
         @test solved
         @test isapprox(x, x_ref; rtol = 1.0e-14)
     end
@@ -801,7 +806,8 @@ end
                                                               alias_b = true),
                      assumptions = LinearSolve.OperatorAssumptions(true))
         x = zeros(n)
-        @test PositiveIntegrators.basic_patankar_step!(x, b, Pk, nothing, σ, dt, cache)
+        @test PositiveIntegrators.basic_patankar_step!(x, b, Pk, nothing, σ, dt, cache,
+                                                       nothing)
         @test isapprox(x, x_ref; rtol = 1.0e-14)
     end
 
@@ -830,7 +836,8 @@ end
         for (Pk, σk, bk) in ((P3, σ3, b3), (Tridiagonal(P3), σ3, b3),
                              (SMatrix{3, 3}(P3), SVector{3}(σ3), SVector{3}(b3)))
             x, solved = PositiveIntegrators.basic_patankar_step(bk, Pk, σk, dt3,
-                                                                LUFactorization(), nothing)
+                                                                LUFactorization(), nothing,
+                                                                nothing)
             @test solved
             @test isapprox(x, x_ref3; rtol = 4 * eps(T))
         end
@@ -841,7 +848,7 @@ end
                          assumptions = LinearSolve.OperatorAssumptions(true))
             x = zeros(T, 3)
             @test PositiveIntegrators.basic_patankar_step!(x, b3, Pk, nothing, σ3, dt3,
-                                                           cache)
+                                                           cache, nothing)
             @test isapprox(x, x_ref3; rtol = 4 * eps(T))
         end
     end
@@ -889,11 +896,12 @@ end
         x_static_unscaled = σ .* (lu(SMatrix{n, n}(M)) \ SVector{n}(b))
         results = Any[]
         x, _ = PositiveIntegrators.basic_patankar_step(b, Pc, σ, dt, LUFactorization(),
+                                                       nothing,
                                                        nothing)
         push!(results, (x, x_unscaled))
         x, _ = PositiveIntegrators.basic_patankar_step(SVector{n}(b), SMatrix{n, n}(Pc),
                                                        SVector{n}(σ), dt,
-                                                       LUFactorization(), nothing)
+                                                       LUFactorization(), nothing, nothing)
         push!(results, (x, x_static_unscaled))
         for (Pk, x_ref) in ((copy(Pc), x_unscaled), (Tridiagonal(Pc), x_tri_unscaled))
             cache = init(LinearSolve.LinearProblem(Pk, zeros(n)), LUFactorization();
@@ -901,7 +909,8 @@ end
                                                                   alias_b = true),
                          assumptions = LinearSolve.OperatorAssumptions(true))
             x = zeros(n)
-            @test PositiveIntegrators.basic_patankar_step!(x, b, Pk, nothing, σ, dt, cache)
+            @test PositiveIntegrators.basic_patankar_step!(x, b, Pk, nothing, σ, dt, cache,
+                                                           nothing)
             push!(results, (x, x_ref))
         end
         for (x, x_ref) in results
@@ -973,7 +982,7 @@ end
     @testset "$(nameof(typeof(linsolve)))" for linsolve in (KLUFactorization(),
                                                             UMFPACKFactorization(),
                                                             LUFactorization(), nothing)
-        x, solved = PositiveIntegrators.basic_patankar_step(b, P, σ, dt, linsolve,
+        x, solved = PositiveIntegrators.basic_patankar_step(b, P, σ, dt, linsolve, nothing,
                                                             nothing)
         @test solved
         @test isapprox(x, x_ref; rtol = 1.0e-13)
@@ -984,7 +993,8 @@ end
                                                               alias_b = true),
                      assumptions = LinearSolve.OperatorAssumptions(true))
         x = zeros(n)
-        @test PositiveIntegrators.basic_patankar_step!(x, b, Pk, nothing, σ, dt, cache)
+        @test PositiveIntegrators.basic_patankar_step!(x, b, Pk, nothing, σ, dt, cache,
+                                                       nothing)
         @test isapprox(x, x_ref; rtol = 1.0e-13)
     end
 end
@@ -1021,7 +1031,8 @@ end
             M = PositiveIntegrators.build_mprk_matrix(Pk, σk, dt, dk)
             @test all(isfinite, M)
             x, solved = PositiveIntegrators.basic_patankar_step(bk, Pk, σk, dt,
-                                                                LUFactorization(), dk)
+                                                                LUFactorization(), nothing,
+                                                                dk)
             @test solved
             @test isapprox(x, x_ref; rtol = 1.0e-12)
         end
@@ -1055,7 +1066,7 @@ end
         PositiveIntegrators.build_mprk_matrix!(M_sparse, sparse(P), σ, dt, d)
         for M in (M_dense, M_static, M_tri, M_sparse)
             @test isinf(M[1, 1])
-            x, solved = PositiveIntegrators.patankar_solve(copy(M), b, σ, nothing)
+            x, solved = PositiveIntegrators.patankar_solve(copy(M), b, σ, nothing, nothing)
             @test !solved
         end
 
@@ -1235,7 +1246,7 @@ end
 
     # singular matrix: the first two rows are equal
     M = Tridiagonal([1.0, 1.0], [1.0, 1.0, 1.0], [1.0, 0.0])
-    x, solved = PositiveIntegrators.patankar_solve(M, ones(3), ones(3), nothing)
+    x, solved = PositiveIntegrators.patankar_solve(M, ones(3), ones(3), nothing, nothing)
     @test !solved
 
     # production terms that are NaN for t ≥ 0.5
@@ -1361,6 +1372,27 @@ end
         @test SciMLBase.successful_retcode(sol)
         @test sol.t[end] == last(prob.tspan)
         @test sol.stats.nreject > 0
+    end
+
+    # `nsolve` counts the calls of the linear solver, which is not called for system
+    # matrices with non-finite entries (production terms that are NaN for t > 0). For
+    # some schemes (e.g., `MPDeC`), already the first linear system of an attempt uses
+    # production terms at t > 0, so that the linear solver is not called at all.
+    function algs_with(linsolve)
+        return (MPE(; linsolve), MPRK22(0.5; linsolve), MPRK22(1.0; linsolve),
+                MPRKO22(1.0, 0.75; linsolve), MPRK43I(1.0, 0.5; linsolve),
+                MPRK43II(0.5; linsolve), SSPMPRK22(0.5, 1.0; linsolve),
+                SSPMPRK43(; linsolve), MPDeC(3; linsolve))
+    end
+    @testset "nsolve $i" for (i, prob) in enumerate((probs[1:4]..., prob_pds_linmod,
+                                                     prob_pds_linmod_inplace))
+        finite_problem = i > 4
+        for l in eachindex(algs_with(nothing))
+            linsolve = CountingLinsolve((k, u) -> u)
+            sol = solve(prob, algs_with(linsolve)[l]; dt = 0.1, adaptive = false)
+            @test sol.stats.nsolve == linsolve.count
+            finite_problem && @test linsolve.count > 0
+        end
     end
 
     # Non-finite scaled error components give an infinite error estimate, which
@@ -1505,6 +1537,17 @@ end
                                                                         P_nodiag,
                                                                         ones(2),
                                                                         0.1)
+
+    # The sparse MPDeC builder places P[i, j] at (i, j) for nonnegative and at (j, i)
+    # for negative weights, so M must store these entries.
+    build_mpdec! = PositiveIntegrators._build_mpdec_matrix_and_rhs!
+    M_diag = sparse(1.0I, 2, 2)
+    @test_throws "does not store the entry (2, 1)" build_mpdec!(M_diag, zeros(2),
+                                                                P_nodiag, 0.1, nothing,
+                                                                zeros(2))
+    @test_throws "does not store the entry (1, 2)" build_mpdec!(M_diag, zeros(2),
+                                                                P_nodiag, -0.1, nothing,
+                                                                zeros(2))
 end
 
 # Here we check that in-place and out-of-place implementations

@@ -483,7 +483,6 @@ end
         @assert size(M, 1) == length(d)
     end
 
-    M_rows = rowvals(M)
     M_vals = nonzeros(M)
     P_rows = rowvals(P)
     P_vals = nonzeros(P)
@@ -498,12 +497,7 @@ end
                 i = P_rows[idx_P]
                 dt_th_P = dt_th * P_vals[idx_P]
                 if i != j
-                    for idx_M in nzrange(M, j)
-                        if M_rows[idx_M] == i
-                            M_vals[idx_M] -= dt_th_P # M_ij <- P_ij
-                            break
-                        end
-                    end
+                    M_vals[stored_index(M, i, j)] -= dt_th_P # M_ij <- P_ij
                     tmp[j] += dt_th_P # M_jj <- P_ij = D_ji
                 elseif !isnothing(d)
                     rhs[i] += dt_th_P # rhs_i <- P_ii (nonconservative PDS only)
@@ -518,13 +512,7 @@ end
         end
 
         for j in 1:n
-            for idx_M in nzrange(M, j)
-                i = M_rows[idx_M]
-                if i == j
-                    M_vals[idx_M] += tmp[j]
-                    break
-                end
-            end
+            M_vals[stored_index(M, j, j)] += tmp[j]
         end
     else # dt ≤ 0
         for j in 1:n # j is column index
@@ -532,33 +520,17 @@ end
                 i = P_rows[idx_P] # i is row index
                 dt_th_P = dt_th * P_vals[idx_P]
                 if i != j
-                    for idx_M in nzrange(M, i)
-                        if M_rows[idx_M] == j
-                            M_vals[idx_M] += dt_th_P # M_ji <- P_ij
-                            break
-                        end
-                    end
+                    M_vals[stored_index(M, j, i)] += dt_th_P # M_ji <- P_ij
                     tmp[i] -= dt_th_P
                 elseif !isnothing(d)
                     # P_ii, used only for nonconservative PDS
-                    for idx_M in nzrange(M, j)
-                        if i == M_rows[idx_M]
-                            M_vals[idx_M] -= dt_th_P # M_ij <- P_ij
-                            break
-                        end
-                    end
+                    M_vals[stored_index(M, i, i)] -= dt_th_P # M_ii <- P_ii
                 end
             end
         end
 
         for j in 1:n
-            for idx_M in nzrange(M, j)
-                i = M_rows[idx_M]
-                if i == j
-                    M_vals[idx_M] += tmp[j]
-                    break
-                end
-            end
+            M_vals[stored_index(M, j, j)] += tmp[j]
         end
 
         if !isnothing(d)
@@ -585,9 +557,8 @@ end
                                                           theta,
                                                           small_constant)
             # solve linear system
-            x, solved = patankar_solve(Mmat, rhs, σ, alg.linsolve)
+            x, solved = patankar_solve(Mmat, rhs, σ, alg.linsolve, integrator.stats)
             C2[:, m] = x
-            integrator.stats.nsolve += 1
             solved || return reject_step!(integrator)
         end
     end
@@ -728,8 +699,8 @@ end
                                            small_constant, f.d, d)
 
             # Same as C2[:, m] .= finite_denominator.(σ) .* (P2 \ linsolve_rhs)
-            solved = patankar_solve!(view(C2, :, m), P2, σ, linsolve)
-            integrator.stats.nsolve += 1
+            solved = patankar_solve!(view(C2, :, m), P2, _vec(linsolve_rhs), σ, linsolve,
+                                     integrator.stats)
             solved || return reject_step!(integrator)
         end
     end
@@ -772,8 +743,8 @@ end
                                            small_constant)
 
             # Same as C2[:, m] .= finite_denominator.(σ) .* (P2 \ linsolve_rhs)
-            solved = patankar_solve!(view(C2, :, m), P2, σ, linsolve)
-            integrator.stats.nsolve += 1
+            solved = patankar_solve!(view(C2, :, m), P2, _vec(linsolve_rhs), σ, linsolve,
+                                     integrator.stats)
             solved || return reject_step!(integrator)
         end
     end

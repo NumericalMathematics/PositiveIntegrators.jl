@@ -148,8 +148,7 @@ end
     σ = add_small_constant(uprev, small_constant)
 
     v = a10 * uprev
-    u, solved = basic_patankar_step(v, Ptmp, σ, dt, alg.linsolve, dtmp)
-    integrator.stats.nsolve += 1
+    u, solved = basic_patankar_step(v, Ptmp, σ, dt, alg.linsolve, integrator.stats, dtmp)
     solved || return reject_step!(integrator)
 
     # compute Patankar weight denominator
@@ -167,8 +166,7 @@ end
     Ptmp, dtmp = lincomb(b20, P, d, b21, P2, d2)
 
     v = a20 * uprev + a21 * u
-    u, solved = basic_patankar_step(v, Ptmp, σ, dt, alg.linsolve, dtmp)
-    integrator.stats.nsolve += 1
+    u, solved = basic_patankar_step(v, Ptmp, σ, dt, alg.linsolve, integrator.stats, dtmp)
     solved || return reject_step!(integrator)
 
     # Unless τ = 1, σ is not a first order approximation, since
@@ -270,8 +268,7 @@ end
 
     # tmp holds the right hand side of the linear system
     @.. broadcast=false tmp=a10 * uprev
-    solved = basic_patankar_step!(u, tmp, P2, D2, σ, dt, linsolve)
-    integrator.stats.nsolve += 1
+    solved = basic_patankar_step!(u, tmp, P2, D2, σ, dt, linsolve, integrator.stats)
     solved || return reject_step!(integrator)
 
     if isone(s)
@@ -289,8 +286,7 @@ end
 
     # tmp holds the right hand side of the linear system
     @.. broadcast=false tmp=a20 * uprev + a21 * u
-    solved = basic_patankar_step!(u, tmp, P2, D2, σ, dt, linsolve)
-    integrator.stats.nsolve += 1
+    solved = basic_patankar_step!(u, tmp, P2, D2, σ, dt, linsolve, integrator.stats)
     solved || return reject_step!(integrator)
 
     # Unless τ = 1, σ is not a first order approximation, since
@@ -485,9 +481,8 @@ end
     σ = add_small_constant(uprev, small_constant)
 
     v = α10 * uprev
-    u2, solved = basic_patankar_step(v, Ptmp, σ, dt, alg.linsolve, dtmp)
+    u2, solved = basic_patankar_step(v, Ptmp, σ, dt, alg.linsolve, integrator.stats, dtmp)
     u = u2
-    integrator.stats.nsolve += 1
     solved || return reject_step!(integrator)
 
     # compute Patankar weight denominator
@@ -501,8 +496,7 @@ end
     Ptmp, dtmp = lincomb(β20, P, d, β21, P2, d2)
 
     v = α20 * uprev + α21 * u2
-    u, solved = basic_patankar_step(v, Ptmp, ρ, dt, alg.linsolve, dtmp)
-    integrator.stats.nsolve += 1
+    u, solved = basic_patankar_step(v, Ptmp, ρ, dt, alg.linsolve, integrator.stats, dtmp)
     solved || return reject_step!(integrator)
 
     # compute Patankar weight denominator
@@ -513,8 +507,8 @@ end
     Ptmp, dtmp = lincomb(η3, P, d, η4, P2, d2)
 
     v = η1 * uprev + η2 * u2
-    σ, solved = basic_patankar_step(v, Ptmp, σ, dt, alg.linsolve, dtmp, η5 * P + η6 * P2)
-    integrator.stats.nsolve += 1
+    σ, solved = basic_patankar_step(v, Ptmp, σ, dt, alg.linsolve, integrator.stats, dtmp,
+                                    η5 * P + η6 * P2)
     solved || return reject_step!(integrator)
 
     # compute Patankar weight denominator
@@ -528,8 +522,7 @@ end
     Ptmp, dtmp = lincomb(β30, P, d, β31, P2, d2, β32, P3, d3)
 
     v = α30 * uprev + α31 * u2 + α32 * u
-    u, solved = basic_patankar_step(v, Ptmp, σ, dt, alg.linsolve, dtmp)
-    integrator.stats.nsolve += 1
+    u, solved = basic_patankar_step(v, Ptmp, σ, dt, alg.linsolve, integrator.stats, dtmp)
     solved || return reject_step!(integrator)
 
     #TODO: Figure out if a second order approximation of the solution
@@ -632,8 +625,7 @@ end
 
     # tmp holds the right hand side of the linear system
     @.. broadcast=false tmp=α10 * uprev
-    solved = basic_patankar_step!(u, tmp, P3, D3, σ, dt, linsolve)
-    integrator.stats.nsolve += 1
+    solved = basic_patankar_step!(u, tmp, P3, D3, σ, dt, linsolve, integrator.stats)
     solved || return reject_step!(integrator)
 
     tmp2 .= u
@@ -650,8 +642,7 @@ end
 
     # tmp holds the right hand side of the linear system
     @.. broadcast=false tmp=α20 * uprev + α21 * tmp2
-    solved = basic_patankar_step!(u, tmp, P3, D3, ρ, dt, linsolve)
-    integrator.stats.nsolve += 1
+    solved = basic_patankar_step!(u, tmp, P3, D3, ρ, dt, linsolve, integrator.stats)
     solved || return reject_step!(integrator)
 
     @.. broadcast=false σ=σ^(1 - s) * tmp2^s + small_constant
@@ -679,8 +670,7 @@ end
 
     # Same as σ = finite_denominator.(σ) .* (M \ tmp) with the Patankar matrix M built in
     # place of P3; the output may alias the denominators σ (see `patankar_solve!`)
-    solved = build_and_solve!(σ, P3, σ, dt, D3, linsolve)
-    integrator.stats.nsolve += 1
+    solved = build_and_solve!(σ, P3, σ, dt, D3, linsolve, integrator.stats)
     solved || return reject_step!(integrator)
 
     @.. broadcast=false σ=σ + z * uprev * u / ρ
@@ -696,8 +686,7 @@ end
 
     # tmp holds the right hand side of the linear system
     @.. broadcast=false tmp=α30 * uprev + α31 * tmp2 + α32 * u
-    solved = basic_patankar_step!(u, tmp, P3, D3, σ, dt, linsolve)
-    integrator.stats.nsolve += 1
+    solved = basic_patankar_step!(u, tmp, P3, D3, σ, dt, linsolve, integrator.stats)
     solved || return reject_step!(integrator)
 
     #TODO: Figure out if a second order approximation of the solution

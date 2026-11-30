@@ -195,10 +195,16 @@ end
 # non-finite (Inf or NaN). This also holds for the MPDeC builders, which place the
 # terms of negative coefficients at transposed positions.
 #
-# The in-place solve `patankar_solve!(x, M, σ, linsolve)` stores the factors in x before
-# the solve. Thus, x may alias σ, since `scale_columns!` writes x[j] after its last read
-# of σ[j], but x must not alias M or the right-hand side `linsolve.b`. If the entries of
-# M are not finite, the linear solver is not called, and x contains these factors.
+# The in-place solve `patankar_solve!(x, M, b, σ, linsolve, stats)` stores the factors in
+# x before the solve. Thus, x may alias σ, since `scale_columns!` writes x[j] after its
+# last read of σ[j], but x must not alias M or the right-hand side b. If the entries of M
+# are not finite, the linear solver is not called, and x contains these factors.
+# `stats.nsolve` counts the calls of the linear solver (see `count_linear_solve!`).
+
+# Count a call of the linear solver in the statistics `stats` of the integrator; tests
+# of internal functions pass `nothing`.
+count_linear_solve!(stats) = (stats.nsolve += 1; nothing)
+count_linear_solve!(::Nothing) = nothing
 
 # Linear solvers that do not set a return code report `ReturnCode.Default`.
 function linsolve_successful(linres)
@@ -330,6 +336,28 @@ end
     return ratio_scaled(Mjj - σj, r, s) + s * SciMLBase.value(σj)
 end
 
+# The scaling of column j with the diagonal entry Mjj and the denominator σj of a matrix
+# with element type T: (true, `denominator_ratio(σj)`) if T has partials and the column
+# is dominated by σj, and (false, one(σj)) otherwise
+@inline function denominator_scaling(Mjj, σj, ::Type{T}) where {T}
+    if has_partials(T) && is_denominator_dominated(Mjj, σj)
+        return true, denominator_ratio(σj)
+    end
+    return false, one(σj)
+end
+
+# The entry Mij of column j scaled by the power of two s and, if the column is
+# `dominated` by its denominator σj, by the ratio r (see `denominator_scaling`)
+@inline function scaled_entry(Mij, is_diagonal, σj, s, dominated, r)
+    dominated || return Mij * s
+    return is_diagonal ? ratio_scaled_diagonal(Mij, σj, r, s) : ratio_scaled(Mij, r, s)
+end
+
+# The factor of y[j] in x[j] for column j scaled by s
+@inline function scaled_factor(σj, s, dominated)
+    return dominated ? oftype(σj, s * SciMLBase.value(σj)) : finite_denominator(σj) * s
+end
+
 # Multiply the columns of the Patankar matrix M with the right-hand side b by the powers
 # of two s[j], store the factors finite_denominator(σ[j]) * s[j] in x, and return
 # whether the entries of M are finite (see "Patankar linear systems" above).
@@ -347,24 +375,13 @@ end
         Mjj = M[j, j]
         finite &= isfinite(Mjj)
         s = diagonal_column_scale(Mjj, σ[j], bounds, σ_lo)
-        if has_partials(eltype(M)) && is_denominator_dominated(Mjj, σ[j])
-            r = denominator_ratio(σ[j])
+        dominated, r = denominator_scaling(Mjj, σ[j], eltype(M))
+        if dominated || !isone(s)
             for i in axes(M, 1)
-                if i == j
-                    M[j, j] = ratio_scaled_diagonal(Mjj, σ[j], r, s)
-                else
-                    M[i, j] = ratio_scaled(M[i, j], r, s)
-                end
+                M[i, j] = scaled_entry(M[i, j], i == j, σ[j], s, dominated, r)
             end
-            x[j] = s * SciMLBase.value(σ[j])
-        else
-            if !isone(s)
-                for i in axes(M, 1)
-                    M[i, j] *= s
-                end
-            end
-            x[j] = finite_denominator(σ[j]) * s
         end
+        x[j] = scaled_factor(σ[j], s, dominated)
     end
     return finite
 end
@@ -380,29 +397,18 @@ end
     for j in eachindex(d)
         finite &= isfinite(d[j])
         s = diagonal_column_scale(d[j], σ[j], bounds, σ_lo)
-        # column j contains du[j - 1], d[j], and dl[j]
-        if has_partials(eltype(M)) && is_denominator_dominated(d[j], σ[j])
-            r = denominator_ratio(σ[j])
-            d[j] = ratio_scaled_diagonal(d[j], σ[j], r, s)
+        dominated, r = denominator_scaling(d[j], σ[j], eltype(M))
+        if dominated || !isone(s)
+            # column j contains du[j - 1], d[j], and dl[j]
             if j > firstindex(d)
-                du[j - 1] = ratio_scaled(du[j - 1], r, s)
+                du[j - 1] = scaled_entry(du[j - 1], false, σ[j], s, dominated, r)
             end
+            d[j] = scaled_entry(d[j], true, σ[j], s, dominated, r)
             if j < lastindex(d)
-                dl[j] = ratio_scaled(dl[j], r, s)
-            end
-            x[j] = s * SciMLBase.value(σ[j])
-            continue
-        end
-        if !isone(s)
-            d[j] *= s
-            if j > firstindex(d)
-                du[j - 1] *= s
-            end
-            if j < lastindex(d)
-                dl[j] *= s
+                dl[j] = scaled_entry(dl[j], false, σ[j], s, dominated, r)
             end
         end
-        x[j] = finite_denominator(σ[j]) * s
+        x[j] = scaled_factor(σ[j], s, dominated)
     end
     return finite
 end
@@ -424,17 +430,17 @@ end
         end
         finite &= isfinite(c)
         s = column_scale(c)
-        if has_partials(eltype(M)) && is_denominator_dominated(M[j, j], σ[j])
-            r = denominator_ratio(σ[j])
-            for idx in nzrange(M, j)
-                if rows[idx] == j
-                    vals[idx] = ratio_scaled_diagonal(vals[idx], σ[j], r, s)
-                else
-                    vals[idx] = ratio_scaled(vals[idx], r, s)
+        # Number types with partials use a separate path, which reads the diagonal entry;
+        # a path shared with Float64 is measurably slower for Float64.
+        if has_partials(eltype(M))
+            dominated, r = denominator_scaling(M[j, j], σ[j], eltype(M))
+            if dominated
+                for idx in nzrange(M, j)
+                    vals[idx] = scaled_entry(vals[idx], rows[idx] == j, σ[j], s, true, r)
                 end
+                x[j] = scaled_factor(σ[j], s, true)
+                continue
             end
-            x[j] = s * SciMLBase.value(σ[j])
-            continue
         end
         if !isone(s)
             for idx in nzrange(M, j)
@@ -461,33 +467,22 @@ end
     Mdiag = diag(M)
     finite = all(isfinite, Mdiag)
     s = diagonal_column_scale.(Mdiag, σ, Ref(bounds), Ref(σ_lo))
-    if has_partials(eltype(M))
-        dominated = is_denominator_dominated.(Mdiag, σ)
-        if any(dominated)
-            r = denominator_ratio.(σ)
-            M_scaled = SMatrix{N, N, eltype(M)}(dominated[j] ?
-                                                (i == j ?
-                                                 ratio_scaled_diagonal(M[j, j], σ[j],
-                                                                       r[j], s[j]) :
-                                                 ratio_scaled(M[i, j], r[j], s[j])) :
-                                                M[i, j] * s[j]
-                                                for i in 1:N, j in 1:N)
-            factors = map((dj, σj, sj) -> dj ? oftype(σj, sj * SciMLBase.value(σj)) :
-                                          finite_denominator(σj) * sj,
-                          dominated, σ, s)
-            return M_scaled, factors, finite
-        end
-    end
-    factors = finite_denominator.(σ) .* s
-    if all(isone, s)
+    scaling = denominator_scaling.(Mdiag, σ, eltype(M))
+    dominated = first.(scaling)
+    r = last.(scaling)
+    factors = scaled_factor.(σ, s, dominated)
+    if !any(dominated) && all(isone, s)
         return M, factors, finite
     end
-    return M .* s', factors, finite
+    M_scaled = SMatrix{N, N, eltype(M)}(scaled_entry(M[i, j], i == j, σ[j], s[j],
+                                                     dominated[j], r[j])
+                                        for i in 1:N, j in 1:N)
+    return M_scaled, factors, finite
 end
 
 # Solve the Patankar system M w = rhs and return x = finite_denominator.(σ) .* w and
 # whether the solve was successful. M can be modified.
-@inline function patankar_solve(M, rhs, σ, linsolve)
+@inline function patankar_solve(M, rhs, σ, linsolve, stats)
     M_scaled, factors, finite_matrix = scale_columns(M, σ, rhs)
     if !finite_matrix
         # Some linear solvers (e.g., `SVDFactorization`) throw for non-finite entries.
@@ -495,26 +490,27 @@ end
         # its values are not used if the solve fails.
         return factors .* (rhs ./ oneunit(eltype(rhs))), false
     end
+    count_linear_solve!(stats)
     sol = solve(LinearProblem(M_scaled, rhs), linsolve_algorithm(linsolve, M_scaled))
     x = factors .* sol.u
     return x, linsolve_successful(sol) && all(isfinite, x)
 end
 
-# In-place version: solve the Patankar system M w = linsolve.b, where M is the matrix
-# aliased by `linsolve`, store x = finite_denominator.(σ) .* w in x, and return whether
-# the solve was successful. M is overwritten. x may alias σ but not M or `linsolve.b`.
-@inline function patankar_solve!(x, M, σ, linsolve)
+# In-place version: solve the Patankar system M w = b with the linear solver cache
+# `linsolve`, store x = finite_denominator.(σ) .* w in x, and return whether the solve
+# was successful. M is overwritten. x may alias σ but not M or b.
+@inline function patankar_solve!(x, M, b, σ, linsolve, stats)
     # x stores the factors finite_denominator(σ[j]) * s[j] until y is known
-    finite_matrix = scale_columns!(x, M, σ, linsolve.b)
+    finite_matrix = scale_columns!(x, M, σ, b)
     # Some linear solvers (e.g., `SVDFactorization`) throw for non-finite entries.
     finite_matrix || return false
     linsolve.A = M
-    # The callers fill the right-hand side `linsolve.b` in place. The cache of
-    # LinearSolve.jl for dual numbers of ForwardDiff.jl (`DualLinearCache`) splits b into
-    # primal values and partials only when b is assigned and ignores in-place changes,
-    # so it would solve with an outdated right-hand side. For other caches, assigning
-    # the same array does not change anything.
-    linsolve.b = linsolve.b
+    # b must be assigned also if it is the array `linsolve.b` that the callers fill in
+    # place: the cache of LinearSolve.jl for dual numbers of ForwardDiff.jl
+    # (`DualLinearCache`) splits b into primal values and partials only when b is
+    # assigned, so it would solve with an outdated right-hand side otherwise.
+    linsolve.b = b
+    count_linear_solve!(stats)
     sol = solve!(linsolve)
     y = sol.u
     finite = true
@@ -529,20 +525,22 @@ end
 ### basic_patankar_step, basic_patankar_step! ##################################################
 # These functions implement the core Patankar step by building and solving the linear system.
 # They also return whether the linear solve succeeded; if it did not, the calling
-# `perform_step!` rejects the step with `reject_step!`.
+# `perform_step!` rejects the step with `reject_step!`. The calls of the linear solver
+# are counted in `stats.nsolve`, see `count_linear_solve!`.
 
 # out-of-place implementations
 # Version for PDSFunctions (non-conservative PDS)
-@muladd function basic_patankar_step(v, P, σ, dt, linsolve, d::AbstractVector, P2 = P)
+@muladd function basic_patankar_step(v, P, σ, dt, linsolve, stats, d::AbstractVector,
+                                     P2 = P)
     rhs = v + dt * diag(P2)
     M = build_mprk_matrix(P, σ, dt, d)
-    return patankar_solve(M, rhs, σ, linsolve)
+    return patankar_solve(M, rhs, σ, linsolve, stats)
 end
 
 # Version for ConservativePDSFunctions (conservative PDS)
-function basic_patankar_step(v, P, σ, dt, linsolve, d::Nothing, P2 = P)
+function basic_patankar_step(v, P, σ, dt, linsolve, stats, d::Nothing, P2 = P)
     M = build_mprk_matrix(P, σ, dt)
-    return patankar_solve(M, v, σ, linsolve)
+    return patankar_solve(M, v, σ, linsolve, stats)
 end
 
 # in-place implementations
@@ -555,27 +553,28 @@ end
 end
 
 # in-place version for PDSProblems; u may alias σ but not `linsolve.b`
-@inline function basic_patankar_step!(u, v, P, d::AbstractArray, σ, dt, linsolve)
+@inline function basic_patankar_step!(u, v, P, d::AbstractArray, σ, dt, linsolve, stats)
     b = linsolve.b
     b .= v
 
     add_diagonal!(b, P, dt)
 
-    return build_and_solve!(u, P, σ, dt, d, linsolve)
+    return build_and_solve!(u, P, σ, dt, d, linsolve, stats)
 end
 
 # in-place version for ConservativePDSProblems; u may alias σ but not `linsolve.b`
-@inline function basic_patankar_step!(u, v, P, d::Nothing, σ, dt, linsolve)
+@inline function basic_patankar_step!(u, v, P, d::Nothing, σ, dt, linsolve, stats)
     b = linsolve.b
     b .= v
 
-    return build_and_solve!(u, P, σ, dt, d, linsolve)
+    return build_and_solve!(u, P, σ, dt, d, linsolve, stats)
 end
 
-# Build the Patankar system in place of P and solve it with `patankar_solve!`
-@inline function build_and_solve!(u, P, σ, dt, d, linsolve)
+# Build the Patankar system in place of P and solve it with `patankar_solve!` for the
+# right-hand side `linsolve.b`
+@inline function build_and_solve!(u, P, σ, dt, d, linsolve, stats)
     build_mprk_matrix!(P, P, σ, dt, d)
-    return patankar_solve!(u, P, σ, linsolve)
+    return patankar_solve!(u, P, linsolve.b, σ, linsolve, stats)
 end
 
 ### build_mprk_matrix ############################################################
@@ -752,9 +751,7 @@ end
                     vals[idx] = -dt * vals[idx]
                 end
             end
-            if idx_diag == 0
-                throw(ArgumentError("The MPRK matrix does not store the diagonal entry in column $j."))
-            end
+            idx_diag == 0 && throw_missing_entry(j, j)
             if isnothing(d)
                 vals[idx_diag] = add_denominator(σ[j], dt, val)
             else
@@ -900,22 +897,29 @@ function add_denominators!(M::AbstractSparseMatrixCSC, σ)
     Base.require_one_based_indexing(σ)
     size(M, 1) == size(M, 2) == length(σ) ||
         throw(DimensionMismatch("$(size(M)) matrix, but $(length(σ)) weights"))
-    rows = rowvals(M)
     vals = nonzeros(M)
     for j in axes(M, 2)
-        idx_diag = 0
-        for idx in nzrange(M, j)
-            if rows[idx] == j
-                idx_diag = idx
-                break
-            end
-        end
-        if idx_diag == 0
-            throw(ArgumentError("The MPRK matrix does not store the diagonal entry in column $j."))
-        end
-        vals[idx_diag] = add_denominator(σ[j], vals[idx_diag])
+        idx = stored_index(M, j, j)
+        vals[idx] = add_denominator(σ[j], vals[idx])
     end
     return nothing
+end
+
+# The index in `nonzeros(M)` of the stored entry M[i, j] of a sparse matrix M in
+# compressed sparse column format
+@inline function stored_index(M::AbstractSparseMatrixCSC, i, j)
+    rows = rowvals(M)
+    for idx in nzrange(M, j)
+        rows[idx] == i && return idx
+    end
+    throw_missing_entry(i, j)
+end
+
+@noinline function throw_missing_entry(i, j)
+    if i == j
+        throw(ArgumentError("The MPRK matrix does not store the diagonal entry in column $j."))
+    end
+    throw(ArgumentError("The MPRK matrix does not store the entry ($i, $j)."))
 end
 
 # The diagonal entry of the unit column j for σ[j] = σj = Inf: oneunit(σj) if the
@@ -971,9 +975,7 @@ end
             vals[idx] = zero(eltype(vals))
         end
     end
-    if idx_diag == 0
-        throw(ArgumentError("The MPRK matrix does not store the diagonal entry in column $j."))
-    end
+    idx_diag == 0 && throw_missing_entry(j, j)
     vals[idx_diag] = unit_diagonal(σj, vals[idx_diag], offdiagonal_finite)
     return nothing
 end
@@ -1105,8 +1107,7 @@ end
     # avoid division by zero due to zero Patankar weights
     σ = add_small_constant(uprev, small_constant)
 
-    u, solved = basic_patankar_step(uprev, P, σ, dt, alg.linsolve, d)
-    integrator.stats.nsolve += 1
+    u, solved = basic_patankar_step(uprev, P, σ, dt, alg.linsolve, integrator.stats, d)
     solved || return reject_step!(integrator)
 
     integrator.u = u
@@ -1180,8 +1181,7 @@ end
     # avoid division by zero due to zero Patankar weights
     @.. broadcast=false σ=uprev + small_constant
 
-    solved = basic_patankar_step!(u, uprev, P, D, σ, dt, linsolve)
-    integrator.stats.nsolve += 1
+    solved = basic_patankar_step!(u, uprev, P, D, σ, dt, linsolve, integrator.stats)
     solved || return reject_step!(integrator)
 end
 
@@ -1324,8 +1324,8 @@ end
     # avoid division by zero due to zero Patankar weights
     σ = add_small_constant(uprev, small_constant)
 
-    u, solved = basic_patankar_step(uprev, Ptmp, σ, dt, alg.linsolve, dtmp)
-    integrator.stats.nsolve += 1
+    u, solved = basic_patankar_step(uprev, Ptmp, σ, dt, alg.linsolve, integrator.stats,
+                                    dtmp)
     solved || return reject_step!(integrator)
 
     # compute Patankar weight denominator
@@ -1343,8 +1343,8 @@ end
 
     Ptmp, dtmp = lincomb(b1, P, d, b2, P2, d2)
 
-    u, solved = basic_patankar_step(uprev, Ptmp, σ, dt, alg.linsolve, dtmp)
-    integrator.stats.nsolve += 1
+    u, solved = basic_patankar_step(uprev, Ptmp, σ, dt, alg.linsolve, integrator.stats,
+                                    dtmp)
     solved || return reject_step!(integrator)
 
     # If a21 = 1, then σ is the MPE approximation, i.e. suited for stiff problems.
@@ -1441,8 +1441,7 @@ end
     @.. broadcast=false σ=uprev + small_constant
 
     tmp .= uprev
-    solved = basic_patankar_step!(u, tmp, P2, D2, σ, dt, linsolve)
-    integrator.stats.nsolve += 1
+    solved = basic_patankar_step!(u, tmp, P2, D2, σ, dt, linsolve, integrator.stats)
     solved || return reject_step!(integrator)
 
     if isone(a21)
@@ -1459,8 +1458,7 @@ end
     lincomb!(D2, b1, D, b2, D2)
 
     tmp .= uprev
-    solved = basic_patankar_step!(u, tmp, P2, D2, σ, dt, linsolve)
-    integrator.stats.nsolve += 1
+    solved = basic_patankar_step!(u, tmp, P2, D2, σ, dt, linsolve, integrator.stats)
     solved || return reject_step!(integrator)
 
     # Now σ stores the error estimate
@@ -1757,9 +1755,9 @@ end
         σ0 = σ
     end
 
-    u2, solved = basic_patankar_step(uprev, Ptmp, σ, dt, alg.linsolve, dtmp)
+    u2, solved = basic_patankar_step(uprev, Ptmp, σ, dt, alg.linsolve, integrator.stats,
+                                     dtmp)
     u = u2
-    integrator.stats.nsolve += 1
     solved || return reject_step!(integrator)
 
     # compute Patankar weight denominator
@@ -1772,8 +1770,8 @@ end
 
     Ptmp, dtmp = lincomb(a31, P, d, a32, P2, d2)
 
-    u, solved = basic_patankar_step(uprev, Ptmp, σ, dt, alg.linsolve, dtmp)
-    integrator.stats.nsolve += 1
+    u, solved = basic_patankar_step(uprev, Ptmp, σ, dt, alg.linsolve, integrator.stats,
+                                    dtmp)
     solved || return reject_step!(integrator)
 
     # compute Patankar weight denominator
@@ -1785,8 +1783,8 @@ end
 
     Ptmp, dtmp = lincomb(beta1, P, d, beta2, P2, d2)
 
-    σ, solved = basic_patankar_step(uprev, Ptmp, σ, dt, alg.linsolve, dtmp)
-    integrator.stats.nsolve += 1
+    σ, solved = basic_patankar_step(uprev, Ptmp, σ, dt, alg.linsolve, integrator.stats,
+                                    dtmp)
     solved || return reject_step!(integrator)
     # avoid division by zero due to zero Patankar weights
     σ = add_small_constant(σ, small_constant)
@@ -1796,8 +1794,8 @@ end
 
     Ptmp, dtmp = lincomb(b1, P, d, b2, P2, d2, b3, P3, d3)
 
-    u, solved = basic_patankar_step(uprev, Ptmp, σ, dt, alg.linsolve, dtmp)
-    integrator.stats.nsolve += 1
+    u, solved = basic_patankar_step(uprev, Ptmp, σ, dt, alg.linsolve, integrator.stats,
+                                    dtmp)
     solved || return reject_step!(integrator)
 
     tmp = u - σ
@@ -1898,8 +1896,7 @@ end
     @.. broadcast=false σ=uprev + small_constant
 
     tmp .= uprev
-    solved = basic_patankar_step!(u, tmp, P3, D3, σ, dt, linsolve)
-    integrator.stats.nsolve += 1
+    solved = basic_patankar_step!(u, tmp, P3, D3, σ, dt, linsolve, integrator.stats)
     solved || return reject_step!(integrator)
 
     if !(q1 ≈ q2)
@@ -1916,8 +1913,7 @@ end
     lincomb!(D3, a31, D, a32, D2)
 
     tmp .= uprev
-    solved = basic_patankar_step!(u, tmp, P3, D3, σ, dt, linsolve)
-    integrator.stats.nsolve += 1
+    solved = basic_patankar_step!(u, tmp, P3, D3, σ, dt, linsolve, integrator.stats)
     solved || return reject_step!(integrator)
 
     if !(q1 ≈ q2)
@@ -1928,8 +1924,7 @@ end
     lincomb!(D3, beta1, D, beta2, D2)
 
     tmp .= uprev
-    solved = basic_patankar_step!(σ, tmp, P3, D3, σ, dt, linsolve)
-    integrator.stats.nsolve += 1
+    solved = basic_patankar_step!(σ, tmp, P3, D3, σ, dt, linsolve, integrator.stats)
     solved || return reject_step!(integrator)
 
     # avoid division by zero due to zero Patankar weights
@@ -1943,8 +1938,7 @@ end
     lincomb!(D3, b1, D, b2, D2, b3, D3)
 
     tmp .= uprev
-    solved = basic_patankar_step!(u, tmp, P3, D3, σ, dt, linsolve)
-    integrator.stats.nsolve += 1
+    solved = basic_patankar_step!(u, tmp, P3, D3, σ, dt, linsolve, integrator.stats)
     solved || return reject_step!(integrator)
 
     # Now tmp stores the error estimate
