@@ -32,6 +32,12 @@ for human readability.
   `Float32`).
 - `MPDeC` no longer uses `@fastmath` when building its linear systems, so that
   non-finite values are propagated correctly.
+- A step attempt is also rejected if a linear solve returns non-finite values.
+  If a component of the scaled error estimate is not finite, the error estimate
+  is set to `Inf`, so that the step size controller rejects the attempt.
+- With `linsolve = nothing`, the schemes use `LUFactorization()` for
+  `Tridiagonal` matrices, so that a singular system rejects the step instead of
+  throwing an exception.
 
 ### Added
 

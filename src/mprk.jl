@@ -138,11 +138,20 @@ function linsolve_successful(linres)
            linres.retcode == SciMLBase.ReturnCode.Default
 end
 
-# Solve the Patankar system M x = rhs and return x and whether the solve was successful
+# LinearSolve's default solver for `Tridiagonal` matrices throws an exception if the LU
+# factorization fails: on Julia 1.10, its QR fallback writes entries outside the band, and
+# on newer Julia versions, it uses `ldiv!`, which throws a `SingularException`.
+# `LUFactorization` reports the failure with a return code instead.
+linsolve_algorithm(linsolve, M) = linsolve
+linsolve_algorithm(::Nothing, M::Tridiagonal) = LUFactorization()
+
+# Solve the Patankar system M x = rhs and return x and whether the solve was successful,
+# i.e., the linear solver reports success and x is finite
 @inline function patankar_solve(M, rhs, linsolve, stats)
     count_linear_solve!(stats)
-    sol = solve(LinearProblem(M, rhs), linsolve)
-    return sol.u, linsolve_successful(sol)
+    sol = solve(LinearProblem(M, rhs), linsolve_algorithm(linsolve, M))
+    x = sol.u
+    return x, linsolve_successful(sol) && all(isfinite, x)
 end
 
 # In-place version: solve the Patankar system M x = b with the linear solver cache
@@ -152,8 +161,17 @@ end
     linsolve.A = M
     count_linear_solve!(stats)
     sol = solve!(linsolve)
-    x .= sol.u
-    return linsolve_successful(sol)
+    y = sol.u
+    # Copy the solution and check that it is finite in a single loop without branches.
+    # This is significantly faster than `x .= y` followed by `all(isfinite, x)`, which
+    # branches on each entry to stop at the first non-finite value.
+    finite = true
+    for i in eachindex(x, y)
+        xi = y[i]
+        x[i] = xi
+        finite &= isfinite(xi)
+    end
+    return linsolve_successful(sol) && finite
 end
 
 ### basic_patankar_step, basic_patankar_step! ##################################################
@@ -499,14 +517,37 @@ get_fsalfirstlast(cache::MPRKMutableCache, rate_prototype) = (nothing, nothing)
 # OrdinaryDiffEqCore retries a step rejected by `force_stepfail` with a smaller
 # time step if `adaptive = true` and stops with `ReturnCode.ConvergenceFailure`
 # otherwise. It does not count such a rejection in `stats.nreject`.
-# In-place methods use `u` to store stages, so `u` is reset to the last accepted
-# value `uprev`; it is saved as the final value if the solve stops.
-# Out-of-place methods assign `integrator.u` only after all linear solves succeeded.
+# After a rejection, `integrator.u` equals the last accepted value `uprev`, which is
+# saved as the final value if the solve stops. In-place methods store stages in `u`,
+# and out-of-place methods may have assigned `u` in an earlier attempt that the error
+# test rejected.
+# Each rejection divides the time step by `failfactor` (default 2). The solve stops if
+# the time step falls below `dtmin` (`ReturnCode.DtLessThanMin`) or becomes too small
+# to advance the time (`ReturnCode.Unstable`).
 function reject_step!(integrator)
     integrator.force_stepfail = true
     integrator.stats.nreject += 1
     if isinplace(integrator.f)
         integrator.u .= integrator.uprev
+    else
+        integrator.u = integrator.uprev
+    end
+    return nothing
+end
+
+# Store the error estimate `EEst = internalnorm(atmp, t)` of the current step attempt,
+# computed from the scaled error components `atmp`. If a component of `atmp` is not
+# finite, `EEst` is set to infinity without evaluating `internalnorm`: the default
+# `internalnorm` uses fast-math operations, which allow the compiler to assume finite
+# values, and user-defined norms need not accept non-finite values. `set_EEst!`
+# converts `Inf` to the type of the error estimate. The step size controller rejects an
+# attempt with `EEst = Inf` like any attempt with `EEst > 1`; the default
+# `PIController` reduces the time step by the maximal factor allowed by `qmin`.
+function set_error_estimate!(integrator, atmp, t)
+    if all(isfinite, atmp)
+        set_EEst!(integrator, integrator.opts.internalnorm(atmp, t))
+    else
+        set_EEst!(integrator, Inf)
     end
     return nothing
 end
@@ -625,7 +666,7 @@ function alg_cache(alg::MPE, u, rate_prototype, ::Type{uEltypeNoUnits},
         # as well as to store the system matrix of the linear system
         # Right hand side of linear system is always uprev
         linprob = LinearProblem(P, _vec(uprev))
-        linsolve = init(linprob, alg.linsolve,
+        linsolve = init(linprob, linsolve_algorithm(alg.linsolve, linprob.A),
                         alias = LinearSolve.LinearAliasSpecifier(; alias_A = true,
                                                                  alias_b = true),
                         assumptions = LinearSolve.OperatorAssumptions(true))
@@ -636,7 +677,7 @@ function alg_cache(alg::MPE, u, rate_prototype, ::Type{uEltypeNoUnits},
         # We use P to store the evaluation of the PDS
         # as well as to store the system matrix of the linear system
         linprob = LinearProblem(P, _vec(linsolve_rhs))
-        linsolve = init(linprob, alg.linsolve,
+        linsolve = init(linprob, linsolve_algorithm(alg.linsolve, linprob.A),
                         alias = LinearSolve.LinearAliasSpecifier(; alias_A = true,
                                                                  alias_b = true),
                         assumptions = LinearSolve.OperatorAssumptions(true))
@@ -836,7 +877,7 @@ end
     tmp = u - σ
     atmp = calculate_residuals(tmp, uprev, u, integrator.opts.abstol,
                                integrator.opts.reltol, integrator.opts.internalnorm, t)
-    set_EEst!(integrator, integrator.opts.internalnorm(atmp, t))
+    set_error_estimate!(integrator, atmp, t)
 
     integrator.u = u
 end
@@ -875,7 +916,7 @@ function alg_cache(alg::MPRK22, u, rate_prototype, ::Type{uEltypeNoUnits},
         # not be altered, since it is needed to compute the adaptive time step
         # size.
         linprob = LinearProblem(P2, _vec(tmp))
-        linsolve = init(linprob, alg.linsolve,
+        linsolve = init(linprob, linsolve_algorithm(alg.linsolve, linprob.A),
                         alias = LinearSolve.LinearAliasSpecifier(; alias_A = true,
                                                                  alias_b = true),
                         assumptions = LinearSolve.OperatorAssumptions(true))
@@ -885,7 +926,7 @@ function alg_cache(alg::MPRK22, u, rate_prototype, ::Type{uEltypeNoUnits},
                     linsolve)
     elseif f isa PDSFunction
         linprob = LinearProblem(P2, _vec(tmp))
-        linsolve = init(linprob, alg.linsolve,
+        linsolve = init(linprob, linsolve_algorithm(alg.linsolve, linprob.A),
                         alias = LinearSolve.LinearAliasSpecifier(; alias_A = true,
                                                                  alias_b = true),
                         assumptions = LinearSolve.OperatorAssumptions(true))
@@ -952,7 +993,8 @@ end
     calculate_residuals!(tmp, σ, uprev, u, integrator.opts.abstol,
                          integrator.opts.reltol, integrator.opts.internalnorm, t,
                          Serial())
-    set_EEst!(integrator, integrator.opts.internalnorm(tmp, t))
+    set_error_estimate!(integrator, tmp, t)
+    return nothing
 end
 
 ### MPRK43 #####################################################################################
@@ -1280,7 +1322,7 @@ end
     tmp = u - σ
     atmp = calculate_residuals(tmp, uprev, u, integrator.opts.abstol,
                                integrator.opts.reltol, integrator.opts.internalnorm, t)
-    set_EEst!(integrator, integrator.opts.internalnorm(atmp, t))
+    set_error_estimate!(integrator, atmp, t)
 
     integrator.u = u
 end
@@ -1330,7 +1372,7 @@ function alg_cache(alg::Union{MPRK43I, MPRK43II}, u, rate_prototype, ::Type{uElt
         # not be altered, since it is needed to compute the adaptive time step
         # size.
         linprob = LinearProblem(P3, _vec(tmp))
-        linsolve = init(linprob, alg.linsolve,
+        linsolve = init(linprob, linsolve_algorithm(alg.linsolve, linprob.A),
                         alias = LinearSolve.LinearAliasSpecifier(; alias_A = true,
                                                                  alias_b = true),
                         assumptions = LinearSolve.OperatorAssumptions(true))
@@ -1341,7 +1383,7 @@ function alg_cache(alg::Union{MPRK43I, MPRK43II}, u, rate_prototype, ::Type{uElt
         D3 = similar(u)
 
         linprob = LinearProblem(P3, _vec(tmp))
-        linsolve = init(linprob, alg.linsolve,
+        linsolve = init(linprob, linsolve_algorithm(alg.linsolve, linprob.A),
                         alias = LinearSolve.LinearAliasSpecifier(; alias_A = true,
                                                                  alias_b = true),
                         assumptions = LinearSolve.OperatorAssumptions(true))
@@ -1426,7 +1468,8 @@ end
     calculate_residuals!(tmp2, tmp, uprev, u, integrator.opts.abstol,
                          integrator.opts.reltol, integrator.opts.internalnorm, t,
                          Serial())
-    set_EEst!(integrator, integrator.opts.internalnorm(tmp2, t))
+    set_error_estimate!(integrator, tmp2, t)
+    return nothing
 end
 
 ########################################################################################
