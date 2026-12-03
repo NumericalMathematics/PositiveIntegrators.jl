@@ -534,6 +534,73 @@ end
     end
 end
 
+@testitem "Patankar systems with dual numbers" setup=[Imports, TestHelpers] begin
+    Dual = ForwardDiff.Dual
+
+    # u[1] is converted into u[2] with rate p; u[2] has no outflow
+    u0 = [100.0, 0.0]
+    dt = 0.25
+    function final_value(alg, p; static, inplace = false)
+        u0p = convert.(typeof(p), u0)
+        if inplace
+            function prod!(P, u, p, t)
+                fill!(P, zero(eltype(P)))
+                P[2, 1] = p * u[1]
+                return nothing
+            end
+            prob = ConservativePDSProblem(prod!, u0p, (0.0, 1.0), p)
+        elseif static
+            prob = ConservativePDSProblem((u, p, t) -> @SMatrix([0 0; p*u[1] 0]),
+                                          SVector{2}(u0p), (0.0, 1.0), p)
+        else
+            prob = ConservativePDSProblem((u, p, t) -> [0 0; p*u[1] 0], u0p, (0.0, 1.0),
+                                          p)
+        end
+        sol = solve(prob, alg; dt, adaptive = false)
+        @test SciMLBase.successful_retcode(sol)
+        return sol.u[end][2]
+    end
+
+    algs = (MPE(), MPRK22(0.5), MPRK22(1.0), MPRKO22(1.0, 0.75), MPRK43I(1.0, 0.5),
+            MPRK43II(0.5), SSPMPRK22(0.5, 1.0), SSPMPRK43(), MPDeC(2), MPDeC(4))
+    @testset "$alg, static = $static, inplace = $inplace" for alg in algs,
+                                                              (static, inplace) in ((false,
+                                                                                     false),
+                                                                                    (true,
+                                                                                     false),
+                                                                                    (false,
+                                                                                     true))
+        # The coefficients and small constants of the schemes have the type of the primal
+        # values, so that the primal values agree with a Float64 solve. The in-place
+        # schemes fill the right-hand side of the cache of LinearSolve.jl in place; the
+        # cache for dual numbers must use the updated values.
+        # The agreement is not bitwise: `muladd` allows but does not require fusion, and
+        # the compiler decides separately for the Float64 and the dual version of a
+        # scheme (e.g., the in-place SSPMPRK43 differs by one ulp on x86-64 with
+        # Julia 1.13).
+        dual_value = final_value(alg, Dual(1.0, 1.0); static, inplace)
+        float_value = final_value(alg, 1.0; static, inplace)
+        @test ForwardDiff.value(dual_value)≈float_value rtol=8 * eps()
+
+        derivative = ForwardDiff.derivative(p -> final_value(alg, p; static, inplace), 1.0)
+        if alg isa MPE
+            # MPE is the implicit Euler method for this linear problem, so that
+            # u[2] = 100 - 100 / (1 + p * dt)^4 at t = 1.
+            @test derivative ≈ 400 * dt / (1 + dt)^5
+        else
+            h = 1.0e-6
+            fd = (final_value(alg, 1 + h; static, inplace) -
+                  final_value(alg, 1 - h; static, inplace)) / (2 * h)
+            # The system matrices divide by the Patankar weight denominators of u[2],
+            # which are tiny or overflow to Inf in the first step, so that the
+            # derivatives of some schemes are not finite or inaccurate.
+            broken = alg === MPRK22(0.5) || alg === SSPMPRK22(0.5, 1.0) ||
+                     (alg === MPDeC(4) && static)
+            @test isapprox(derivative, fd; rtol = 1.0e-6) broken=broken
+        end
+    end
+end
+
 # LinearSolve's default solver throws an exception for some singular `Tridiagonal`
 # matrices instead of reporting a failure. With `linsolve = nothing`, the schemes
 # use `LUFactorization` for `Tridiagonal` matrices, so that the step is rejected.
