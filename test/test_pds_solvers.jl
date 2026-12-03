@@ -534,6 +534,241 @@ end
     end
 end
 
+# LinearSolve's default solver throws an exception for some singular `Tridiagonal`
+# matrices instead of reporting a failure. With `linsolve = nothing`, the schemes
+# use `LUFactorization` for `Tridiagonal` matrices, so that the step is rejected.
+@testitem "Tridiagonal matrices with linsolve = nothing" setup=[Imports, TestHelpers] begin
+    @test PositiveIntegrators.linsolve_algorithm(nothing,
+                                                 Tridiagonal(ones(2), ones(3),
+                                                             ones(2))) isa
+          LUFactorization
+    @test PositiveIntegrators.linsolve_algorithm(nothing, ones(3, 3)) === nothing
+    @test PositiveIntegrators.linsolve_algorithm(KLUFactorization(),
+                                                 Tridiagonal(ones(2), ones(3),
+                                                             ones(2))) isa
+          KLUFactorization
+
+    # singular matrix: the first two rows are equal
+    M = Tridiagonal([1.0, 1.0], [1.0, 1.0, 1.0], [1.0, 0.0])
+    x, solved = PositiveIntegrators.patankar_solve(M, ones(3), nothing, nothing)
+    @test !solved
+
+    # production terms that are NaN for t ≥ 0.5
+    n = 4
+    function prod!(P, u, p, t)
+        fill!(P, zero(eltype(P)))
+        for i in 1:(n - 1)
+            P[i, i + 1] = (t >= 0.5 ? NaN : 1.0) * u[i + 1]
+            P[i + 1, i] = 2 * u[i]
+        end
+        return nothing
+    end
+    u0 = [1.0, 1.5, 2.0, 2.5]
+    P_tri = Tridiagonal(ones(n - 1), zeros(n), ones(n - 1))
+    prob = ConservativePDSProblem(prod!, u0, (0.0, 1.0); p_prototype = P_tri)
+    @testset "$alg" for alg in (MPE(; linsolve = nothing),
+                                MPRK22(1.0; linsolve = nothing),
+                                SSPMPRK43(; linsolve = nothing),
+                                MPDeC(3; linsolve = nothing))
+        sol = solve(prob, alg; dt = 0.25, adaptive = false)
+        @test sol.retcode == SciMLBase.ReturnCode.ConvergenceFailure
+        @test sol.t[end] <= 0.5
+        @test sol.stats.nreject == 1
+        @test all(isfinite, sol.u[end])
+    end
+end
+
+# A step attempt with a failed linear solve or with non-finite values is rejected.
+# A fixed-step solve stops with ReturnCode.ConvergenceFailure; an adaptive solve
+# retries with a smaller dt and stops with ReturnCode.DtLessThanMin if dt falls below
+# dtmin or with ReturnCode.Unstable if dt becomes too small to advance the time. In all
+# cases, the last accepted value is the final value.
+@testitem "Rejected step attempts" setup=[Imports, TestHelpers] begin
+    # Linear model problem whose production terms are NaN for t > 0, so that
+    # every step attempt starting at t = 0 produces non-finite values.
+    nan_factor(t) = t > 0 ? NaN : 1.0
+    nanP(u, p, t) = nan_factor(t) * [0 u[2]; 5*u[1] 0]
+    function nanP!(P, u, p, t)
+        P[1, 1] = 0
+        P[1, 2] = nan_factor(t) * u[2]
+        P[2, 1] = nan_factor(t) * 5 * u[1]
+        P[2, 2] = 0
+        return nothing
+    end
+    nanD(u, p, t) = zero(u)
+    nanD!(D, u, p, t) = fill!(D, 0)
+    u0 = [0.9, 0.1]
+    tspan = (0.0, 2.0)
+    probs = (ConservativePDSProblem(nanP, u0, tspan),
+             ConservativePDSProblem(nanP!, u0, tspan),
+             PDSProblem(nanP, nanD, u0, tspan),
+             PDSProblem(nanP!, nanD!, u0, tspan),
+             ConservativePDSProblem(nanP, SVector{2}(u0), tspan))
+    algs = (MPRK22(0.5), MPRK22(1.0), MPRKO22(1.0, 0.75), MPRK43I(1.0, 0.5),
+            MPRK43II(0.5), SSPMPRK22(0.5, 1.0), MPDeC(3), MPDeC(6; nodes = :lagrange))
+    @testset "$alg" for alg in algs
+        @testset "$i" for (i, prob) in enumerate(probs)
+            # 7 rejections reduce dt = 0.1 to 0.1 / 2^7 < dtmin
+            sol = @test_logs (:warn, r"dtmin") solve(prob, alg; dt = 0.1, dtmin = 1.0e-3)
+            @test sol.retcode == SciMLBase.ReturnCode.DtLessThanMin
+            @test sol.t == [0.0]
+            @test sol.u == [u0]
+            @test sol.stats.nreject == 7
+            @test sol.stats.naccept == 0
+
+            sol = solve(prob, alg; dt = 0.1, adaptive = false)
+            @test sol.retcode == SciMLBase.ReturnCode.ConvergenceFailure
+            @test sol.t == [0.0]
+            @test sol.u == [u0]
+            @test sol.stats.nreject == 1
+        end
+    end
+    # MPE evaluates the production terms only at the beginning of the step.
+    @testset "$alg" for (alg, t_end) in ((MPE(), 0.1), (SSPMPRK43(), 0.0))
+        @testset "$i" for (i, prob) in enumerate(probs)
+            sol = solve(prob, alg; dt = 0.1)
+            @test sol.retcode == SciMLBase.ReturnCode.ConvergenceFailure
+            @test sol.t[end] == t_end
+            @test all(isfinite, sol.u[end])
+            @test sol.stats.nreject == 1
+        end
+    end
+
+    # With the default dtmin = 0, the rejections reduce dt until it is too small to
+    # advance the time, which takes more than 1000 rejections at t = 0.
+    @testset "Default dtmin $i" for (i, prob) in enumerate(probs[1:2])
+        sol = @test_logs (:warn, r"dt was forced below floating point epsilon") solve(prob,
+                                                                                      MPRK22(1.0);
+                                                                                      dt = 0.1)
+        @test sol.retcode == SciMLBase.ReturnCode.Unstable
+        @test sol.t == [0.0]
+        @test sol.u == [u0]
+        @test sol.stats.nreject > 1000
+    end
+
+    ODECore = PositiveIntegrators.OrdinaryDiffEqCore
+    verbose = ODECore.DEVerbosity(ODECore.SciMLLogging.None())
+
+    # After a rejection, the final value is the last accepted value, also if an
+    # earlier attempt was rejected by the error test and only the final value is
+    # saved. Solves 1-2 are exact, solve 3 is scaled by 3 (large but finite
+    # error estimate), solve 4 is exact, and all later solves give NaN.
+    action(k, u) = k == 3 ? (u .*= 3) : (k >= 5 ? fill!(u, NaN) : u)
+    u_end = map((prob_pds_linmod_nonconservative,
+                 prob_pds_linmod_nonconservative_inplace)) do prob
+        sol = solve(prob, MPRK22(1.0; linsolve = CountingLinsolve(action));
+                    dt = 0.1, abstol = 0.1, reltol = 0.1, save_everystep = false,
+                    verbose)
+        @test sol.retcode == SciMLBase.ReturnCode.Unstable
+        @test sol.t == [0.0, 0.1]
+        sol.u[end]
+    end
+    sol_ref = solve(prob_pds_linmod_nonconservative, MPRK22(1.0); dt = 0.1,
+                    adaptive = false)
+    @test all(u -> isapprox(u, sol_ref.u[2]; rtol = 1.0e-12), u_end)
+
+    # The integration continues after rejected attempts: every fifth solve gives NaN,
+    # and the integration succeeds.
+    @testset "Recovery after rejections $i" for (i, prob) in enumerate((prob_pds_linmod,
+                                                                        prob_pds_linmod_inplace))
+        linsolve = CountingLinsolve((k, u) -> k % 5 == 0 ? fill!(u, NaN) : u)
+        sol = solve(prob, MPRK22(1.0; linsolve); dt = 0.1)
+        @test SciMLBase.successful_retcode(sol)
+        @test sol.t[end] == last(prob.tspan)
+        @test sol.stats.nreject > 0
+    end
+
+    # `nsolve` counts the calls of the linear solver.
+    function algs_with(linsolve)
+        return (MPE(; linsolve), MPRK22(0.5; linsolve), MPRK22(1.0; linsolve),
+                MPRKO22(1.0, 0.75; linsolve), MPRK43I(1.0, 0.5; linsolve),
+                MPRK43II(0.5; linsolve), SSPMPRK22(0.5, 1.0; linsolve),
+                SSPMPRK43(; linsolve), MPDeC(3; linsolve))
+    end
+    @testset "nsolve $i" for (i, prob) in enumerate((prob_pds_linmod,
+                                                     prob_pds_linmod_inplace))
+        for l in eachindex(algs_with(nothing))
+            linsolve = CountingLinsolve((k, u) -> u)
+            sol = solve(prob, algs_with(linsolve)[l]; dt = 0.1, adaptive = false)
+            @test sol.stats.nsolve == linsolve.count
+            @test linsolve.count > 0
+        end
+    end
+
+    # Non-finite scaled error components give an infinite error estimate, which
+    # the step size controller rejects; the attempt is not rejected with
+    # `force_stepfail`.
+    get_EEst = PositiveIntegrators.OrdinaryDiffEqCore.get_EEst
+    for prob in (prob_pds_linmod, prob_pds_linmod_inplace)
+        integrator = init(prob, MPRK22(1.0); dt = 0.1, verbose)
+        for atmp in ([NaN, 0.0], [-Inf, 0.0], SVector(0.0, Inf))
+            PositiveIntegrators.set_error_estimate!(integrator, atmp, 0.0)
+            @test get_EEst(integrator) == Inf
+            @test !integrator.force_stepfail
+            @test integrator.stats.nreject == 0
+        end
+        PositiveIntegrators.set_error_estimate!(integrator, [0.3, 0.4], 0.0)
+        @test get_EEst(integrator) ≈ sqrt(0.125)
+
+        # `internalnorm` is not evaluated for non-finite error components.
+        function finite_norm(u, t)
+            all(isfinite, u) ? sqrt(sum(abs2, u) / length(u)) :
+            error("non-finite input of internalnorm")
+        end
+        integrator = init(prob, MPRK22(1.0); dt = 0.1, verbose, internalnorm = finite_norm)
+        @test_throws "non-finite input" integrator.opts.internalnorm([Inf, 0.0], 0.0)
+        PositiveIntegrators.set_error_estimate!(integrator, [Inf, 0.0], 0.0)
+        @test get_EEst(integrator) == Inf
+        PositiveIntegrators.set_error_estimate!(integrator, [0.3, 0.4], 0.0)
+        @test get_EEst(integrator) ≈ sqrt(0.125)
+    end
+
+    # A rejection resets the state to the last accepted value.
+    for alg in (MPE(), SSPMPRK43(), MPRK22(1.0))
+        for prob in (prob_pds_linmod, prob_pds_linmod_inplace)
+            integrator = init(prob, alg; dt = 0.1)
+            if SciMLBase.isinplace(prob)
+                integrator.u .*= 2
+            else
+                integrator.u = 2 * integrator.uprev
+            end
+            @test integrator.u != integrator.uprev
+            PositiveIntegrators.reject_step!(integrator)
+            @test integrator.force_stepfail
+            @test integrator.stats.nreject == 1
+            @test integrator.u == integrator.uprev
+        end
+    end
+
+    # A Patankar weight denominator σ = Inf of the embedded solution (here the stage
+    # value u[2]^2 / (0 + floatmin) of MPRK22(0.5) overflows) gives an infinite error
+    # estimate. Fixed time steps ignore the error estimate, and adaptive time steps
+    # reduce the time step until σ is finite.
+    infP(u, p, t) = [0 0; u[1] 0]
+    function infP!(P, u, p, t)
+        fill!(P, 0)
+        P[2, 1] = u[1]
+        return nothing
+    end
+    u0_inf = [1.0e6, 0.0]
+    u_exact = [1.0e6 * exp(-1.0), 1.0e6 * (1 - exp(-1.0))]
+    probs_inf = (ConservativePDSProblem(infP, u0_inf, (0.0, 1.0)),
+                 ConservativePDSProblem(infP!, u0_inf, (0.0, 1.0)))
+    @testset "Infinite denominators $i" for (i, prob) in enumerate(probs_inf)
+        for alg in (MPRK22(0.5), MPRKO22(0.5, 1.0))
+            sol = solve(prob, alg; dt = 0.1, adaptive = false)
+            @test sol.retcode == SciMLBase.ReturnCode.Success
+            @test sol.stats.nreject == 0
+            @test isapprox(sol.u[end], u_exact; rtol = 1.0e-2)
+
+            sol = solve(prob, alg; dt = 0.1)
+            @test sol.retcode == SciMLBase.ReturnCode.Success
+            @test sol.t[end] == 1.0
+            @test isapprox(sol.u[end], u_exact; rtol = 1.0e-3)
+        end
+    end
+end
+
 # Building the MPRK matrix in place of the production matrix (M === P)
 # must give the same values as building it in a separate matrix.
 @testitem "Sparse MPRK matrix in place of P" setup=[Imports, TestHelpers] begin
