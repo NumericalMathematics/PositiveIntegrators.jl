@@ -38,12 +38,9 @@ for human readability.
 - With `linsolve = nothing`, the schemes use `LUFactorization()` for
   `Tridiagonal` matrices, so that a singular system rejects the step instead of
   throwing an exception.
-- All schemes can be used with dual numbers of ForwardDiff.jl: their
-  coefficients and small constants have the type of the primal values, so that
-  the primal values of the solution agree with the solution of the
-  corresponding `Float64` problem. Previously, most schemes threw a
-  `MethodError`, and in-place schemes that ran with dual numbers returned wrong
-  solutions, since they used an outdated right-hand side of the linear systems.
+- All schemes can be used with dual numbers of ForwardDiff.jl. Previously, most
+  schemes threw a `MethodError`, and in-place schemes returned wrong solutions
+  for dual numbers.
 - All schemes solve their linear systems for the Patankar weights `u ./ σ` with
   column scaling. This avoids overflow for tiny Patankar weight denominators `σ`
   and makes sparse LU factorizations accurate. For dense, `Tridiagonal`, and

@@ -406,6 +406,9 @@ end
     count_linear_solve!(stats)
     sol = solve!(linsolve)
     y = sol.u
+    # Compute x and check that it is finite in a single loop without branches.
+    # This is significantly faster than `x .*= y` followed by `all(isfinite, x)`, which
+    # branches on each entry to stop at the first non-finite value.
     finite = true
     for i in eachindex(x, y)
         xi = x[i] * y[i]
