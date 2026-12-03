@@ -7,9 +7,9 @@ using TestItemRunner
 function testset_with_log(description; kwargs...)
     println("Starting ", description,
             " (maxrss = ", Sys.maxrss() ÷ 2^20,
-            ", free = ", Sys.free_memory() ÷ 2^20,
-            ", total = ", Sys.total_memory() ÷ 2^20,
-            ", GC live = ", Base.gc_live_bytes() ÷ 2^20, ")")
+            " MiB, free = ", Sys.free_memory() ÷ 2^20,
+            " MiB, total = ", Sys.total_memory() ÷ 2^20,
+            " MiB, GC live = ", Base.gc_live_bytes() ÷ 2^20, " MiB)")
     flush(stdout)
     return Test.DefaultTestSet(description; kwargs...)
 end
