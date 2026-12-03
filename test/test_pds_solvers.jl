@@ -216,8 +216,18 @@ end
             MPRK43I(0.5f0, 0.75f0), MPRK43II(0.5f0), MPRK43II(2.0f0 / 3.0f0),
             SSPMPRK22(0.5f0, 1.0f0), SSPMPRK43(), MPDeC(2),
             MPDeC(2, nodes = :lagrange))
-    for alg in algs
+    @testset "$(nameof(typeof(alg)))" for alg in algs
         sol = solve(prob, alg; dt = 0.1f0, save_everystep = false)
+        @test sol.t isa Vector{Float32}
+        @test sol.u isa Vector{Vector{Float32}}
+    end
+
+    # in-place
+    prob_ip = ConservativePDSProblem((P, u, p, t) -> (P .= P_linmod(u, p, t); nothing),
+                                     u0, (0.0f0, 2.0f0))
+    @testset "$(nameof(typeof(alg))) (in-place)" for alg in algs
+        sol = solve(prob_ip, alg; dt = 0.1f0, save_everystep = false)
+        @test SciMLBase.successful_retcode(sol)
         @test sol.t isa Vector{Float32}
         @test sol.u isa Vector{Vector{Float32}}
     end
@@ -546,12 +556,40 @@ end
         @test nonzeros(M_alias) == nonzeros(M)
     end
 
+    # Sparse matrices that are not stored in compressed sparse column format use the
+    # generic builder.
+    struct WrappedSparse{T} <: SparseArrays.AbstractSparseMatrix{T, Int}
+        A::SparseMatrixCSC{T, Int}
+    end
+    Base.size(W::WrappedSparse) = size(W.A)
+    Base.getindex(W::WrappedSparse, i::Int, j::Int) = W.A[i, j]
+    Base.setindex!(W::WrappedSparse, v, i::Int, j::Int) = (W.A[i, j] = v; W)
+    @testset "Wrapped sparse matrix, d = $(d === nothing ? "nothing" : "vector")" for d in (nothing,
+                                                                                            d_vec)
+        M_ref = Matrix(P)
+        PositiveIntegrators.build_mprk_matrix!(M_ref, Matrix(P), σ, dt, d)
+        W = WrappedSparse(copy(P))
+        PositiveIntegrators.build_mprk_matrix!(W, W, σ, dt, d)
+        @test Matrix(W.A) ≈ M_ref
+    end
+
     P_nodiag = sparse([0.0 1.0; 2.0 0.0])
     build! = PositiveIntegrators.build_mprk_matrix!
     @test_throws "does not store the diagonal entry in column 1" build!(P_nodiag,
                                                                         P_nodiag,
                                                                         ones(2),
                                                                         0.1)
+
+    # The sparse MPDeC builder places P[i, j] at (i, j) for nonnegative and at (j, i)
+    # for negative weights, so M must store these entries.
+    build_mpdec! = PositiveIntegrators._build_mpdec_matrix_and_rhs!
+    M_diag = sparse(1.0I, 2, 2)
+    @test_throws "does not store the entry (2, 1)" build_mpdec!(M_diag, zeros(2),
+                                                                P_nodiag, 0.1, ones(2),
+                                                                nothing, zeros(2))
+    @test_throws "does not store the entry (1, 2)" build_mpdec!(M_diag, zeros(2),
+                                                                P_nodiag, -0.1, ones(2),
+                                                                nothing, zeros(2))
 end
 
 # Here we check that in-place and out-of-place implementations

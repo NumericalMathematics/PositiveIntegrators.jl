@@ -120,10 +120,17 @@ end
     end
 end
 
-### basic_patankar_step, basic_patankar_step!, basic_patankar_step_conservative! ###########
-# These functions implement the core Patankar step by building and solving the linear system.
-# They also return whether the linear solve succeeded; if it did not, the calling
-# `perform_step!` rejects the step with `reject_step!`.
+### Patankar linear systems ###################################################################
+# A Patankar step solves a linear system M x = b for the new values x, where M is built by
+# `build_mprk_matrix` or `build_mprk_matrix!` (or the MPDeC builders). `patankar_solve!`
+# (or `patankar_solve` out of place) solves the system, counts the call of the linear
+# solver in `stats.nsolve` (see `count_linear_solve!`), and returns whether the solve was
+# successful.
+
+# Count a call of the linear solver in the statistics `stats` of the integrator; tests
+# of internal functions pass `nothing`.
+count_linear_solve!(stats) = (stats.nsolve += 1; nothing)
+count_linear_solve!(::Nothing) = nothing
 
 # Linear solvers that do not set a return code report `ReturnCode.Default`.
 function linsolve_successful(linres)
@@ -131,44 +138,43 @@ function linsolve_successful(linres)
            linres.retcode == SciMLBase.ReturnCode.Default
 end
 
-# OrdinaryDiffEqCore retries a step rejected by `force_stepfail` with a smaller
-# time step if `adaptive = true` and stops with `ReturnCode.ConvergenceFailure`
-# otherwise. It does not count such a rejection in `stats.nreject`.
-# In-place methods use `u` to store stages, so `u` is reset to the last accepted
-# value `uprev`; it is saved as the final value if the solve stops.
-# Out-of-place methods assign `integrator.u` only after all linear solves succeeded.
-function reject_step!(integrator)
-    integrator.force_stepfail = true
-    integrator.stats.nreject += 1
-    if isinplace(integrator.f)
-        integrator.u .= integrator.uprev
-    end
-    return nothing
+# Solve the Patankar system M x = rhs and return x and whether the solve was successful
+@inline function patankar_solve(M, rhs, linsolve, stats)
+    count_linear_solve!(stats)
+    sol = solve(LinearProblem(M, rhs), linsolve)
+    return sol.u, linsolve_successful(sol)
 end
+
+# In-place version: solve the Patankar system M x = b with the linear solver cache
+# `linsolve`, whose right-hand side `linsolve.b` holds b, store the solution in x, and
+# return whether the solve was successful. x must not alias M or b.
+@inline function patankar_solve!(x, M, linsolve, stats)
+    linsolve.A = M
+    count_linear_solve!(stats)
+    sol = solve!(linsolve)
+    x .= sol.u
+    return linsolve_successful(sol)
+end
+
+### basic_patankar_step, basic_patankar_step! ##################################################
+# These functions implement the core Patankar step by building and solving the linear system.
+# They also return whether the linear solve succeeded; if it did not, the calling
+# `perform_step!` rejects the step with `reject_step!`. The calls of the linear solver
+# are counted in `stats.nsolve`, see `count_linear_solve!`.
 
 # out-of-place implementations
 # Version for PDSFunctions (non-conservative PDS)
-@muladd function basic_patankar_step(v, P, σ, dt, linsolve, d::AbstractVector, P2 = P)
+@muladd function basic_patankar_step(v, P, σ, dt, linsolve, stats, d::AbstractVector,
+                                     P2 = P)
     rhs = v + dt * diag(P2)
     M = build_mprk_matrix(P, σ, dt, d)
-
-    # solve linear system
-    linprob = LinearProblem(M, rhs)
-    sol = solve(linprob, linsolve)
-
-    return sol.u, linsolve_successful(sol)
+    return patankar_solve(M, rhs, linsolve, stats)
 end
 
 # Version for ConservativePDSFunctions (conservative PDS)
-function basic_patankar_step(v, P, σ, dt, linsolve, d::Nothing, P2 = P)
-    rhs = v
+function basic_patankar_step(v, P, σ, dt, linsolve, stats, d::Nothing, P2 = P)
     M = build_mprk_matrix(P, σ, dt)
-
-    # solve linear system
-    linprob = LinearProblem(M, rhs)
-    sol = solve(linprob, linsolve)
-
-    return sol.u, linsolve_successful(sol)
+    return patankar_solve(M, v, linsolve, stats)
 end
 
 # in-place implementations
@@ -180,62 +186,57 @@ end
     return nothing
 end
 
-#in-place version for PDSProblems
-@inline function basic_patankar_step!(u, v, P, d::AbstractArray, σ, dt, linsolve)
+# in-place version for PDSProblems; u may alias σ but not `linsolve.b`
+@inline function basic_patankar_step!(u, v, P, d::AbstractArray, σ, dt, linsolve, stats)
     b = linsolve.b
     b .= v
 
     add_diagonal!(b, P, dt)
 
-    build_mprk_matrix!(P, P, σ, dt, d)
-
-    linsolve.A = P
-    sol = solve!(linsolve)
-    u .= sol.u
-
-    return linsolve_successful(sol)
+    return build_and_solve!(u, P, σ, dt, d, linsolve, stats)
 end
 
-#in-place version for ConservativePDSProblems
-@inline function basic_patankar_step!(u, v, P, d::Nothing, σ, dt, linsolve)
+# in-place version for ConservativePDSProblems; u may alias σ but not `linsolve.b`
+@inline function basic_patankar_step!(u, v, P, d::Nothing, σ, dt, linsolve, stats)
     b = linsolve.b
     b .= v
 
-    build_mprk_matrix!(P, P, σ, dt)
+    return build_and_solve!(u, P, σ, dt, d, linsolve, stats)
+end
 
-    linsolve.A = P
-    sol = solve!(linsolve)
-    u .= sol.u
-
-    return linsolve_successful(sol)
+# Build the Patankar system in place of P and solve it with `patankar_solve!` for the
+# right-hand side `linsolve.b`
+@inline function build_and_solve!(u, P, σ, dt, d, linsolve, stats)
+    build_mprk_matrix!(P, P, σ, dt, d)
+    return patankar_solve!(u, P, linsolve, stats)
 end
 
 ### build_mprk_matrix ############################################################
 # These functions build the system matrix M that needs to be solved in each
 # Patankar step.
-# The diagonal is formed as 1 + dt * (...) / sigma[i], not as
-# (sigma[i] + dt * (...)) / sigma[i]: a Patankar weight denominator can overflow
+# The diagonal is formed as 1 + dt * (...) / σ[i], not as
+# (σ[i] + dt * (...)) / σ[i]: a Patankar weight denominator can overflow
 # to Inf, which gives the finite limit 1 in the first form and Inf/Inf = NaN in
-# the second. For the same reason, divisions by sigma are not marked @fastmath.
+# the second. For the same reason, divisions by σ are not marked @fastmath.
 
 # out-of-place for dense matrices
-function build_mprk_matrix(P, sigma, dt, d = nothing)
+function build_mprk_matrix(P, σ, dt, d = nothing)
     # re-use the in-place version implemented below
     M = similar(P)
 
-    build_mprk_matrix!(M, P, sigma, dt, d)
+    build_mprk_matrix!(M, P, σ, dt, d)
 
     return M
 end
 
 # out-of-place for sparse matrices
-function build_mprk_matrix(P::AbstractSparseMatrix, sigma, dt, d = nothing)
+function build_mprk_matrix(P::AbstractSparseMatrix, σ, dt, d = nothing)
     # M must store all diagonal entries, but P need not store them. For example,
     # broadcasting drops stored zeros of the production terms, see
     # https://github.com/JuliaSparse/SparseArrays.jl/issues/190
     M = _p_prototype(P)
 
-    build_mprk_matrix!(M, P, sigma, dt, d)
+    build_mprk_matrix!(M, P, σ, dt, d)
 
     return M
 end
@@ -250,36 +251,36 @@ end
     end
     return res
 end
-@muladd @inline function build_mprk_matrix(P::StaticMatrix{N, N, T}, sigma, dt,
+@muladd @inline function build_mprk_matrix(P::StaticMatrix{N, N, T}, σ, dt,
                                            d = nothing) where {N, T}
     return SMatrix{N, N, T}((i == j) ?
                             # diagonal: sum over P[k, i] where k != i
                             1 +
                             dt *
                             (sum_offdiagonal_col(P, i) + (d === nothing ? zero(T) : d[i])) /
-                            sigma[i] :
+                            σ[i] :
                             # off-diagonal
-                            -(dt * P[i, j]) / sigma[j]
+                            -(dt * P[i, j]) / σ[j]
                             for i in 1:N, j in 1:N)
 end
 
 # in-place for dense arrays
-@muladd function build_mprk_matrix!(M, P, sigma, dt, d = nothing)
-    # M[i,i] = 1 + dt * (d[i] + sum_j≠i P[j,i]) / sigma[i]
-    # M[i,j] = -dt * P[i,j] / sigma[j]
+@muladd function build_mprk_matrix!(M, P, σ, dt, d = nothing)
+    # M[i,i] = 1 + dt * (d[i] + sum_j≠i P[j,i]) / σ[i]
+    # M[i,j] = -dt * P[i,j] / σ[j]
     # TODO: the performance of this can likely be improved
-    Base.require_one_based_indexing(M, P, sigma)
-    @assert size(M, 1) == size(M, 2) == size(P, 1) == size(P, 2) == length(sigma)
+    Base.require_one_based_indexing(M, P, σ)
+    @assert size(M, 1) == size(M, 2) == size(P, 1) == size(P, 2) == length(σ)
     if !isnothing(d)
         Base.require_one_based_indexing(d)
-        @assert length(sigma) == length(d)
+        @assert length(σ) == length(d)
     end
 
     zeroM = zero(eltype(P))
 
     # The diagonal accumulates dt * (d[i] + sum_j≠i P[j,i]) first
     if isnothing(d)
-        @inbounds for i in eachindex(sigma)
+        @inbounds for i in eachindex(σ)
             M[i, i] = zeroM
         end
     else
@@ -290,12 +291,12 @@ end
     end
 
     # Run through P and fill M accordingly.
-    # If P[i,j] ≠ 0 set M[i,j] = -dt*P[i,j]/sigma[j] and add dt*P[i,j] to M[j,j].
+    # If P[i,j] ≠ 0 set M[i,j] = -dt*P[i,j]/σ[j] and add dt*P[i,j] to M[j,j].
     @inbounds @simd for I in CartesianIndices(P)
         if I[1] != I[2]
             if !iszero(P[I])
                 dtP = dt * P[I]
-                M[I] = -dtP / sigma[I[2]]
+                M[I] = -dtP / σ[I[2]]
                 M[I[2], I[2]] += dtP
             else
                 M[I] = zeroM
@@ -304,8 +305,8 @@ end
     end
 
     # Divide by the Patankar weight denominators and add the identity
-    @inbounds @simd for i in eachindex(sigma)
-        M[i, i] = 1 + M[i, i] / sigma[i]
+    @inbounds @simd for i in eachindex(σ)
+        M[i, i] = 1 + M[i, i] / σ[i]
     end
 
     return nothing
@@ -313,8 +314,8 @@ end
 
 # in-place optimized version for Tridiagonal matrices
 @muladd function build_mprk_matrix!(M::Tridiagonal, P::Tridiagonal, σ, dt, d = nothing)
-    # M[i,i] = 1 + dt * (d[i] + sum_j≠i P[j,i]) / sigma[i]
-    # M[i,j] = -dt * P[i,j] / sigma[j]
+    # M[i,i] = 1 + dt * (d[i] + sum_j≠i P[j,i]) / σ[i]
+    # M[i,j] = -dt * P[i,j] / σ[j]
     Base.require_one_based_indexing(M.dl, M.d, M.du,
                                     P.dl, P.d, P.du, σ)
     @assert length(M.dl) + 1 == length(M.d) == length(M.du) + 1 ==
@@ -351,11 +352,12 @@ end
     return nothing
 end
 
-# in-place optimized version for sparse matrices
-@muladd function build_mprk_matrix!(M::AbstractSparseMatrix, P::AbstractSparseMatrix,
+# in-place optimized version for sparse matrices in compressed sparse column format;
+# other sparse matrices use the generic version above
+@muladd function build_mprk_matrix!(M::AbstractSparseMatrixCSC, P::AbstractSparseMatrixCSC,
                                     σ, dt, d = nothing)
-    # M[i,i] = 1 + dt * (d[i] + sum_j≠i P[j,i]) / sigma[i]
-    # M[i,j] = -dt * P[i,j] / sigma[j]
+    # M[i,i] = 1 + dt * (d[i] + sum_j≠i P[j,i]) / σ[i]
+    # M[i,j] = -dt * P[i,j] / σ[j]
     # M must store all diagonal entries. P need not store them unless M === P,
     # as in the in-place Patankar steps.
     Base.require_one_based_indexing(M, P, σ)
@@ -381,9 +383,7 @@ end
                     vals[idx] = -dt * vals[idx] / σ[j]
                 end
             end
-            if idx_diag == 0
-                throw(ArgumentError("The MPRK matrix does not store the diagonal entry in column $j."))
-            end
+            idx_diag == 0 && throw_missing_entry(j, j)
             if isnothing(d)
                 vals[idx_diag] = 1 + dt * val / σ[j]
             else
@@ -474,9 +474,42 @@ end
     return nothing
 end
 
+# The index in `nonzeros(M)` of the stored entry M[i, j] of a sparse matrix M in
+# compressed sparse column format
+@inline function stored_index(M::AbstractSparseMatrixCSC, i, j)
+    rows = rowvals(M)
+    for idx in nzrange(M, j)
+        rows[idx] == i && return idx
+    end
+    throw_missing_entry(i, j)
+end
+
+@noinline function throw_missing_entry(i, j)
+    if i == j
+        throw(ArgumentError("The MPRK matrix does not store the diagonal entry in column $j."))
+    end
+    throw(ArgumentError("The MPRK matrix does not store the entry ($i, $j)."))
+end
+
 # We use MPRKMutableCache as supertype for all MPRK scheme caches
 abstract type MPRKMutableCache <: OrdinaryDiffEqMutableCache end
 get_fsalfirstlast(cache::MPRKMutableCache, rate_prototype) = (nothing, nothing)
+
+### Rejection of step attempts ##################################################################
+# OrdinaryDiffEqCore retries a step rejected by `force_stepfail` with a smaller
+# time step if `adaptive = true` and stops with `ReturnCode.ConvergenceFailure`
+# otherwise. It does not count such a rejection in `stats.nreject`.
+# In-place methods use `u` to store stages, so `u` is reset to the last accepted
+# value `uprev`; it is saved as the final value if the solve stops.
+# Out-of-place methods assign `integrator.u` only after all linear solves succeeded.
+function reject_step!(integrator)
+    integrator.force_stepfail = true
+    integrator.stats.nreject += 1
+    if isinplace(integrator.f)
+        integrator.u .= integrator.uprev
+    end
+    return nothing
+end
 
 ### MPE #####################################################################################
 """
@@ -561,8 +594,7 @@ end
     # avoid division by zero due to zero Patankar weights
     σ = add_small_constant(uprev, small_constant)
 
-    u, solved = basic_patankar_step(uprev, P, σ, dt, alg.linsolve, d)
-    integrator.stats.nsolve += 1
+    u, solved = basic_patankar_step(uprev, P, σ, dt, alg.linsolve, integrator.stats, d)
     solved || return reject_step!(integrator)
 
     integrator.u = u
@@ -635,8 +667,7 @@ end
     # avoid division by zero due to zero Patankar weights
     @.. broadcast=false σ=uprev + small_constant
 
-    solved = basic_patankar_step!(u, uprev, P, D, σ, dt, linsolve)
-    integrator.stats.nsolve += 1
+    solved = basic_patankar_step!(u, uprev, P, D, σ, dt, linsolve, integrator.stats)
     solved || return reject_step!(integrator)
 end
 
@@ -777,8 +808,8 @@ end
     # avoid division by zero due to zero Patankar weights
     σ = add_small_constant(uprev, small_constant)
 
-    u, solved = basic_patankar_step(uprev, Ptmp, σ, dt, alg.linsolve, dtmp)
-    integrator.stats.nsolve += 1
+    u, solved = basic_patankar_step(uprev, Ptmp, σ, dt, alg.linsolve, integrator.stats,
+                                    dtmp)
     solved || return reject_step!(integrator)
 
     # compute Patankar weight denominator
@@ -796,8 +827,8 @@ end
 
     Ptmp, dtmp = lincomb(b1, P, d, b2, P2, d2)
 
-    u, solved = basic_patankar_step(uprev, Ptmp, σ, dt, alg.linsolve, dtmp)
-    integrator.stats.nsolve += 1
+    u, solved = basic_patankar_step(uprev, Ptmp, σ, dt, alg.linsolve, integrator.stats,
+                                    dtmp)
     solved || return reject_step!(integrator)
 
     # If a21 = 1, then σ is the MPE approximation, i.e. suited for stiff problems.
@@ -892,8 +923,7 @@ end
     @.. broadcast=false σ=uprev + small_constant
 
     tmp .= uprev
-    solved = basic_patankar_step!(u, tmp, P2, D2, σ, dt, linsolve)
-    integrator.stats.nsolve += 1
+    solved = basic_patankar_step!(u, tmp, P2, D2, σ, dt, linsolve, integrator.stats)
     solved || return reject_step!(integrator)
 
     if isone(a21)
@@ -910,8 +940,7 @@ end
     lincomb!(D2, b1, D, b2, D2)
 
     tmp .= uprev
-    solved = basic_patankar_step!(u, tmp, P2, D2, σ, dt, linsolve)
-    integrator.stats.nsolve += 1
+    solved = basic_patankar_step!(u, tmp, P2, D2, σ, dt, linsolve, integrator.stats)
     solved || return reject_step!(integrator)
 
     # Now σ stores the error estimate
@@ -1205,9 +1234,9 @@ end
         σ0 = σ
     end
 
-    u2, solved = basic_patankar_step(uprev, Ptmp, σ, dt, alg.linsolve, dtmp)
+    u2, solved = basic_patankar_step(uprev, Ptmp, σ, dt, alg.linsolve, integrator.stats,
+                                     dtmp)
     u = u2
-    integrator.stats.nsolve += 1
     solved || return reject_step!(integrator)
 
     # compute Patankar weight denominator
@@ -1220,8 +1249,8 @@ end
 
     Ptmp, dtmp = lincomb(a31, P, d, a32, P2, d2)
 
-    u, solved = basic_patankar_step(uprev, Ptmp, σ, dt, alg.linsolve, dtmp)
-    integrator.stats.nsolve += 1
+    u, solved = basic_patankar_step(uprev, Ptmp, σ, dt, alg.linsolve, integrator.stats,
+                                    dtmp)
     solved || return reject_step!(integrator)
 
     # compute Patankar weight denominator
@@ -1233,8 +1262,8 @@ end
 
     Ptmp, dtmp = lincomb(beta1, P, d, beta2, P2, d2)
 
-    σ, solved = basic_patankar_step(uprev, Ptmp, σ, dt, alg.linsolve, dtmp)
-    integrator.stats.nsolve += 1
+    σ, solved = basic_patankar_step(uprev, Ptmp, σ, dt, alg.linsolve, integrator.stats,
+                                    dtmp)
     solved || return reject_step!(integrator)
     # avoid division by zero due to zero Patankar weights
     σ = add_small_constant(σ, small_constant)
@@ -1244,8 +1273,8 @@ end
 
     Ptmp, dtmp = lincomb(b1, P, d, b2, P2, d2, b3, P3, d3)
 
-    u, solved = basic_patankar_step(uprev, Ptmp, σ, dt, alg.linsolve, dtmp)
-    integrator.stats.nsolve += 1
+    u, solved = basic_patankar_step(uprev, Ptmp, σ, dt, alg.linsolve, integrator.stats,
+                                    dtmp)
     solved || return reject_step!(integrator)
 
     tmp = u - σ
@@ -1345,8 +1374,7 @@ end
     @.. broadcast=false σ=uprev + small_constant
 
     tmp .= uprev
-    solved = basic_patankar_step!(u, tmp, P3, D3, σ, dt, linsolve)
-    integrator.stats.nsolve += 1
+    solved = basic_patankar_step!(u, tmp, P3, D3, σ, dt, linsolve, integrator.stats)
     solved || return reject_step!(integrator)
 
     if !(q1 ≈ q2)
@@ -1363,8 +1391,7 @@ end
     lincomb!(D3, a31, D, a32, D2)
 
     tmp .= uprev
-    solved = basic_patankar_step!(u, tmp, P3, D3, σ, dt, linsolve)
-    integrator.stats.nsolve += 1
+    solved = basic_patankar_step!(u, tmp, P3, D3, σ, dt, linsolve, integrator.stats)
     solved || return reject_step!(integrator)
 
     if !(q1 ≈ q2)
@@ -1375,8 +1402,7 @@ end
     lincomb!(D3, beta1, D, beta2, D2)
 
     tmp .= uprev
-    solved = basic_patankar_step!(σ, tmp, P3, D3, σ, dt, linsolve)
-    integrator.stats.nsolve += 1
+    solved = basic_patankar_step!(σ, tmp, P3, D3, σ, dt, linsolve, integrator.stats)
     solved || return reject_step!(integrator)
 
     # avoid division by zero due to zero Patankar weights
@@ -1390,8 +1416,7 @@ end
     lincomb!(D3, b1, D, b2, D2, b3, D3)
 
     tmp .= uprev
-    solved = basic_patankar_step!(u, tmp, P3, D3, σ, dt, linsolve)
-    integrator.stats.nsolve += 1
+    solved = basic_patankar_step!(u, tmp, P3, D3, σ, dt, linsolve, integrator.stats)
     solved || return reject_step!(integrator)
 
     # Now tmp stores the error estimate

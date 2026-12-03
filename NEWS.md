@@ -28,6 +28,10 @@ for human readability.
   production matrix of a `ConservativePDSProblem` is not used.
 - `MPDeC` no longer uses the diagonal of the production matrix of a
   `ConservativePDSProblem`, which violated conservation.
+- The in-place `SSPMPRK43` supports number types other than `Float64` (e.g.,
+  `Float32`).
+- `MPDeC` no longer uses `@fastmath` when building its linear systems, so that
+  non-finite values are propagated correctly.
 
 ### Added
 
