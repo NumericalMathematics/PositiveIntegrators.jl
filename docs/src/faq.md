@@ -33,12 +33,17 @@ end; p
 
 The schemes reject a step attempt if
 
+- a system matrix of a linear system has non-finite entries, e.g., because
+  the production or destruction terms are not finite or the sum of a Patankar
+  weight denominator and the corresponding destruction terms overflows; then,
+  the linear solver is not called,
 - a linear solve does not report success (its return code is neither
   successful nor `ReturnCode.Default`), or
 - a linear solve returns non-finite values.
 
 Rejected attempts are counted in `sol.stats.nreject`, and the solution keeps
-the last accepted value. With `adaptive = true`, the step is repeated with a
+the last accepted value. The calls of the linear solver are counted in
+`sol.stats.nsolve`. With `adaptive = true`, the step is repeated with a
 smaller time step (divided by the option `failfactor` of the step size
 controller). The integration stops if the time step falls below the
 keyword argument `dtmin` (`ReturnCode.DtLessThanMin`) or becomes too small to

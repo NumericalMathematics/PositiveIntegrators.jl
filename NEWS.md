@@ -44,6 +44,13 @@ for human readability.
   corresponding `Float64` problem. Previously, most schemes threw a
   `MethodError`, and in-place schemes that ran with dual numbers returned wrong
   solutions, since they used an outdated right-hand side of the linear systems.
+- All schemes solve their linear systems for the Patankar weights `u ./ σ` with
+  column scaling. This avoids overflow for tiny Patankar weight denominators `σ`
+  and makes sparse LU factorizations accurate. For dense, `Tridiagonal`, and
+  static matrices without tiny or overflowing Patankar weight denominators, the
+  results agree with the previous version up to rounding errors. If a system
+  matrix has non-finite entries, the step is rejected without calling the linear
+  solver; `sol.stats.nsolve` counts only the calls of the linear solver.
 
 ### Added
 
