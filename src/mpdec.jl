@@ -7,6 +7,11 @@ function cmatrix(::SVector{N, T}, ::Val{M}) where {N, T, M}
     return MMatrix{N, M + 1, T}(undef)
 end
 
+# Column m of the matrix C of `cmatrix`; columns of static matrices are copied to keep
+# their size static
+ccolumn(C, m) = view(C, :, m)
+ccolumn(C::StaticMatrix, m) = C[:, m]
+
 #####################################################################
 
 """
@@ -292,9 +297,9 @@ end
     end
     rhs .= uprev
 
-    σ = add_small_constant(C[:, m], small_constant)
+    σ = add_small_constant(ccolumn(C, m), small_constant)
 
-    @fastmath @inbounds @simd for r in 1:M_plus_1
+    @inbounds @simd for r in 1:M_plus_1
         th = theta[r, m]
         dt_th = dt * th
         P = prod(C[:, r], p, t + nodes[r] * dt)
@@ -350,9 +355,9 @@ end
         end
     end
 
-    σ .= C[:, m] .+ small_constant
+    σ .= view(C, :, m) .+ small_constant
 
-    @fastmath @inbounds @simd for r in 1:M_plus_1
+    @inbounds @simd for r in 1:M_plus_1
         th = theta[r, m]
         dt_th = dt * th
 
@@ -369,12 +374,12 @@ end
     end
 end
 
-function _build_mpdec_matrix_and_rhs!(M, rhs, P, dt_th, σ, d = nothing)
+@muladd function _build_mpdec_matrix_and_rhs!(M, rhs, P, dt_th, σ, d = nothing)
     Base.require_one_based_indexing(M, P, σ)
     @assert size(M, 1) == size(M, 2) == size(P, 1) == size(P, 2) == length(σ)
 
     if dt_th ≥ 0
-        @fastmath @inbounds @simd for I in CartesianIndices(P)
+        @inbounds @simd for I in CartesianIndices(P)
             if !iszero(P[I])
                 dt_th_P = dt_th * P[I]
                 if I[1] != I[2]
@@ -389,14 +394,14 @@ function _build_mpdec_matrix_and_rhs!(M, rhs, P, dt_th, σ, d = nothing)
         end
 
         if !isnothing(d)
-            @fastmath @inbounds @simd for i in eachindex(d)
+            @inbounds @simd for i in eachindex(d)
                 if !iszero(d[i])
                     M[i, i] += dt_th * d[i] / σ[i]
                 end
             end
         end
     else # dt_th ≤ 0
-        @fastmath @inbounds @simd for I in CartesianIndices(P)
+        @inbounds @simd for I in CartesianIndices(P)
             if !iszero(P[I])
                 dt_th_P = dt_th * P[I]
                 if I[1] != I[2]
@@ -410,7 +415,7 @@ function _build_mpdec_matrix_and_rhs!(M, rhs, P, dt_th, σ, d = nothing)
         end
 
         if !isnothing(d)
-            @fastmath @inbounds @simd for i in eachindex(d)
+            @inbounds @simd for i in eachindex(d)
                 if !iszero(d[i])
                     rhs[i] -= dt_th * d[i]
                 end
@@ -420,8 +425,8 @@ function _build_mpdec_matrix_and_rhs!(M, rhs, P, dt_th, σ, d = nothing)
 end
 
 # optimized version for Tridiagonal matrices
-function _build_mpdec_matrix_and_rhs!(M::Tridiagonal, rhs, P::Tridiagonal, dt_th, σ,
-                                      d = nothing)
+@muladd function _build_mpdec_matrix_and_rhs!(M::Tridiagonal, rhs, P::Tridiagonal, dt_th,
+                                              σ, d = nothing)
     Base.require_one_based_indexing(M.dl, M.d, M.du, P.dl, P.d, P.du, σ)
     @assert length(M.dl) + 1 == length(M.d) == length(M.du) + 1 ==
             length(P.dl) + 1 == length(P.d) == length(P.du) + 1 == length(σ)
@@ -429,7 +434,7 @@ function _build_mpdec_matrix_and_rhs!(M::Tridiagonal, rhs, P::Tridiagonal, dt_th
     if dt_th ≥ 0
         # The diagonal of P is used only for nonconservative PDS.
         if !isnothing(d)
-            @fastmath @inbounds @simd for i in eachindex(P.d, rhs)
+            @inbounds @simd for i in eachindex(P.d, rhs)
                 rhs[i] += dt_th * P.d[i]
             end
         end
@@ -447,14 +452,14 @@ function _build_mpdec_matrix_and_rhs!(M::Tridiagonal, rhs, P::Tridiagonal, dt_th
         end
 
         if !isnothing(d)
-            @fastmath @inbounds @simd for i in eachindex(M.d, σ, d)
+            @inbounds @simd for i in eachindex(M.d, σ, d)
                 M.d[i] += dt_th * d[i] / σ[i]
             end
         end
     else # dt_th ≤ 0
         # The diagonal of P is used only for nonconservative PDS.
         if !isnothing(d)
-            @fastmath @inbounds @simd for i in eachindex(M.d, P.d, σ)
+            @inbounds @simd for i in eachindex(M.d, P.d, σ)
                 M.d[i] -= dt_th * P.d[i] / σ[i]
             end
         end
@@ -472,7 +477,7 @@ function _build_mpdec_matrix_and_rhs!(M::Tridiagonal, rhs, P::Tridiagonal, dt_th
         end
 
         if !isnothing(d)
-            @fastmath @inbounds @simd for i in eachindex(rhs, d)
+            @inbounds @simd for i in eachindex(rhs, d)
                 rhs[i] -= dt_th * d[i]
             end
         end
@@ -480,9 +485,10 @@ function _build_mpdec_matrix_and_rhs!(M::Tridiagonal, rhs, P::Tridiagonal, dt_th
 end
 
 # optimized version for sparse matrices
-function _build_mpdec_matrix_and_rhs!(M::AbstractSparseMatrix, rhs, P::AbstractSparseMatrix,
-                                      dt_th, σ,
-                                      d = nothing, tmp = nothing)
+@muladd function _build_mpdec_matrix_and_rhs!(M::AbstractSparseMatrix, rhs,
+                                              P::AbstractSparseMatrix,
+                                              dt_th, σ,
+                                              d = nothing, tmp = nothing)
     Base.require_one_based_indexing(M, P, σ)
     @assert size(M, 1) == size(M, 2) == size(P, 1) == size(P, 2) == length(σ)
     if !isnothing(d)
@@ -490,7 +496,6 @@ function _build_mpdec_matrix_and_rhs!(M::AbstractSparseMatrix, rhs, P::AbstractS
         @assert length(σ) == length(d)
     end
 
-    M_rows = rowvals(M)
     M_vals = nonzeros(M)
     P_rows = rowvals(P)
     P_vals = nonzeros(P)
@@ -505,12 +510,7 @@ function _build_mpdec_matrix_and_rhs!(M::AbstractSparseMatrix, rhs, P::AbstractS
                 i = P_rows[idx_P]
                 dt_th_P = dt_th * P_vals[idx_P]
                 if i != j
-                    for idx_M in nzrange(M, j)
-                        if M_rows[idx_M] == i
-                            M_vals[idx_M] -= dt_th_P / σ[j] # M_ij <- P_ij
-                            break
-                        end
-                    end
+                    M_vals[stored_index(M, i, j)] -= dt_th_P / σ[j] # M_ij <- P_ij
                     tmp[j] += dt_th_P / σ[j] # M_jj <- P_ij = D_ji
                 elseif !isnothing(d)
                     rhs[i] += dt_th_P # rhs_i <- P_ii (nonconservative PDS only)
@@ -525,13 +525,7 @@ function _build_mpdec_matrix_and_rhs!(M::AbstractSparseMatrix, rhs, P::AbstractS
         end
 
         for j in 1:n
-            for idx_M in nzrange(M, j)
-                i = M_rows[idx_M]
-                if i == j
-                    M_vals[idx_M] += tmp[j]
-                    break
-                end
-            end
+            M_vals[stored_index(M, j, j)] += tmp[j]
         end
     else # dt ≤ 0
         for j in 1:n # j is column index
@@ -539,33 +533,17 @@ function _build_mpdec_matrix_and_rhs!(M::AbstractSparseMatrix, rhs, P::AbstractS
                 i = P_rows[idx_P] # i is row index
                 dt_th_P = dt_th * P_vals[idx_P]
                 if i != j
-                    for idx_M in nzrange(M, i)
-                        if M_rows[idx_M] == j
-                            M_vals[idx_M] += dt_th_P / σ[i] # M_ji <- P_ij
-                            break
-                        end
-                    end
+                    M_vals[stored_index(M, j, i)] += dt_th_P / σ[i] # M_ji <- P_ij
                     tmp[i] -= dt_th_P / σ[i]
                 elseif !isnothing(d)
                     # P_ii, used only for nonconservative PDS
-                    for idx_M in nzrange(M, j)
-                        if i == M_rows[idx_M]
-                            M_vals[idx_M] -= dt_th_P / σ[i] # M_ij <- P_ij
-                            break
-                        end
-                    end
+                    M_vals[stored_index(M, i, i)] -= dt_th_P / σ[i] # M_ii <- P_ii
                 end
             end
         end
 
         for j in 1:n
-            for idx_M in nzrange(M, j)
-                i = M_rows[idx_M]
-                if i == j
-                    M_vals[idx_M] += tmp[j]
-                    break
-                end
-            end
+            M_vals[stored_index(M, j, j)] += tmp[j]
         end
 
         if !isnothing(d)
@@ -592,11 +570,9 @@ end
                                                        theta,
                                                        small_constant)
             # solve linear system
-            linprob = LinearProblem(Mmat, rhs)
-            sol = solve(linprob, alg.linsolve)
-            C2[:, m] = sol.u
-            integrator.stats.nsolve += 1
-            linsolve_successful(sol) || return reject_step!(integrator)
+            x, solved = patankar_solve(Mmat, rhs, alg.linsolve, integrator.stats)
+            C2[:, m] = x
+            solved || return reject_step!(integrator)
         end
     end
 
@@ -733,17 +709,14 @@ end
                                            theta,
                                            small_constant, f.d, d)
 
-            # Same as linres = P2 \ linsolve_rhs
-            linsolve.A = P2
-            linres = solve!(linsolve)
-            C2[:, m] .= linres
-            integrator.stats.nsolve += 1
-            linsolve_successful(linres) || return reject_step!(integrator)
+            # Same as C2[:, m] .= P2 \ linsolve_rhs
+            solved = patankar_solve!(view(C2, :, m), P2, linsolve, integrator.stats)
+            solved || return reject_step!(integrator)
         end
     end
 
-    u .= C2[:, M + 1]
-    σ .= C[:, M + 1] # one order less accurate
+    u .= view(C2, :, M + 1)
+    σ .= view(C, :, M + 1) # one order less accurate
 
     # Now σ stores the error estimate
     @.. broadcast=false σ=u - σ
@@ -778,17 +751,14 @@ end
                                            theta,
                                            small_constant)
 
-            # Same as linres = P2 \ linsolve_rhs
-            linsolve.A = P2
-            linres = solve!(linsolve)
-            C2[:, m] .= linres
-            integrator.stats.nsolve += 1
-            linsolve_successful(linres) || return reject_step!(integrator)
+            # Same as C2[:, m] .= P2 \ linsolve_rhs
+            solved = patankar_solve!(view(C2, :, m), P2, linsolve, integrator.stats)
+            solved || return reject_step!(integrator)
         end
     end
 
-    u .= C2[:, M + 1]
-    σ .= C[:, M + 1] # one order less accurate
+    u .= view(C2, :, M + 1)
+    σ .= view(C, :, M + 1) # one order less accurate
 
     # Now σ stores the error estimate
     @.. broadcast=false σ=u - σ
