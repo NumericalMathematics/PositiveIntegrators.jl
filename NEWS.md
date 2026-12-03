@@ -28,6 +28,19 @@ for human readability.
   production matrix of a `ConservativePDSProblem` is not used.
 - `MPDeC` no longer uses the diagonal of the production matrix of a
   `ConservativePDSProblem`, which violated conservation.
+- The in-place `SSPMPRK43` supports number types other than `Float64` (e.g.,
+  `Float32`).
+- `MPDeC` no longer uses `@fastmath` when building its linear systems, so that
+  non-finite values are propagated correctly.
+- A step attempt is also rejected if a linear solve returns non-finite values.
+  If a component of the scaled error estimate is not finite, the error estimate
+  is set to `Inf`, so that the step size controller rejects the attempt.
+- With `linsolve = nothing`, the schemes use `LUFactorization()` for
+  `Tridiagonal` matrices, so that a singular system rejects the step instead of
+  throwing an exception.
+- All schemes can be used with dual numbers of ForwardDiff.jl. Previously, most
+  schemes threw a `MethodError`, and in-place schemes returned wrong solutions
+  for dual numbers.
 
 ### Added
 
