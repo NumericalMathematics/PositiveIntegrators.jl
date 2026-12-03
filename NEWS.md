@@ -38,6 +38,9 @@ for human readability.
 - With `linsolve = nothing`, the schemes use `LUFactorization()` for
   `Tridiagonal` matrices, so that a singular system rejects the step instead of
   throwing an exception.
+- All schemes can be used with dual numbers of ForwardDiff.jl. Previously, most
+  schemes threw a `MethodError`, and in-place schemes returned wrong solutions
+  for dual numbers.
 
 ### Added
 

@@ -145,6 +145,11 @@ end
 linsolve_algorithm(linsolve, M) = linsolve
 linsolve_algorithm(::Nothing, M::Tridiagonal) = LUFactorization()
 
+# The type of the primal values `SciMLBase.value` of numbers of type T, e.g., Float64 for
+# dual numbers of ForwardDiff.jl with Float64 values. The coefficients and small constants
+# of the schemes use this type.
+primal_type(::Type{T}) where {T} = typeof(SciMLBase.value(zero(T)))
+
 # Solve the Patankar system M x = rhs and return x and whether the solve was successful,
 # i.e., the linear solver reports success and x is finite
 @inline function patankar_solve(M, rhs, linsolve, stats)
@@ -155,10 +160,15 @@ linsolve_algorithm(::Nothing, M::Tridiagonal) = LUFactorization()
 end
 
 # In-place version: solve the Patankar system M x = b with the linear solver cache
-# `linsolve`, whose right-hand side `linsolve.b` holds b, store the solution in x, and
-# return whether the solve was successful. x must not alias M or b.
-@inline function patankar_solve!(x, M, linsolve, stats)
+# `linsolve`, store the solution in x, and return whether the solve was successful.
+# x must not alias M or b.
+@inline function patankar_solve!(x, M, b, linsolve, stats)
     linsolve.A = M
+    # b must be assigned also if it is the array `linsolve.b` that the callers fill in
+    # place: the cache of LinearSolve.jl for dual numbers of ForwardDiff.jl
+    # (`DualLinearCache`) splits b into primal values and partials only when b is
+    # assigned, so it would solve with an outdated right-hand side otherwise.
+    linsolve.b = b
     count_linear_solve!(stats)
     sol = solve!(linsolve)
     y = sol.u
@@ -226,7 +236,7 @@ end
 # right-hand side `linsolve.b`
 @inline function build_and_solve!(u, P, σ, dt, d, linsolve, stats)
     build_mprk_matrix!(P, P, σ, dt, d)
-    return patankar_solve!(u, P, linsolve, stats)
+    return patankar_solve!(u, P, linsolve.b, linsolve, stats)
 end
 
 ### build_mprk_matrix ############################################################
@@ -618,7 +628,8 @@ function alg_cache(alg::MPE, u, rate_prototype, ::Type{uEltypeNoUnits},
     if !(f isa PDSFunction || f isa ConservativePDSFunction)
         throw(ArgumentError("MPE can only be applied to production-destruction systems"))
     end
-    MPEConstantCache(alg.small_constant_function(uEltypeNoUnits))
+    T = primal_type(uEltypeNoUnits)
+    MPEConstantCache(alg.small_constant_function(T))
 end
 
 function initialize!(integrator, cache::MPEConstantCache)
@@ -659,7 +670,8 @@ function alg_cache(alg::MPE, u, rate_prototype, ::Type{uEltypeNoUnits},
                    verbose) where {uEltypeNoUnits, uBottomEltypeNoUnits, tTypeNoUnits}
     P = p_prototype(u, f)
     σ = zero(u)
-    tab = MPEConstantCache(alg.small_constant_function(uEltypeNoUnits))
+    T = primal_type(uEltypeNoUnits)
+    tab = MPEConstantCache(alg.small_constant_function(T))
 
     if f isa ConservativePDSFunction
         # We use P to store the evaluation of the PDS
@@ -829,8 +841,10 @@ function alg_cache(alg::MPRK22, u, rate_prototype, ::Type{uEltypeNoUnits},
         throw(ArgumentError("MPRK22 can only be applied to production-destruction systems"))
     end
 
-    a21, b1, b2 = get_constant_parameters(alg, uEltypeNoUnits)
-    MPRK22ConstantCache(a21, b1, b2, alg.small_constant_function(uEltypeNoUnits))
+    T = primal_type(uEltypeNoUnits)
+    a21, b1, b2 = get_constant_parameters(alg, T)
+    MPRK22ConstantCache(a21, b1, b2,
+                        alg.small_constant_function(T))
 end
 
 function initialize!(integrator, cache::MPRK22ConstantCache)
@@ -901,8 +915,10 @@ function alg_cache(alg::MPRK22, u, rate_prototype, ::Type{uEltypeNoUnits},
                    uprev, uprev2, f, t, dt, reltol, p, calck,
                    ::Val{true},
                    verbose) where {uEltypeNoUnits, uBottomEltypeNoUnits, tTypeNoUnits}
-    a21, b1, b2 = get_constant_parameters(alg, uEltypeNoUnits)
-    tab = MPRK22ConstantCache(a21, b1, b2, alg.small_constant_function(uEltypeNoUnits))
+    T = primal_type(uEltypeNoUnits)
+    a21, b1, b2 = get_constant_parameters(alg, T)
+    tab = MPRK22ConstantCache(a21, b1, b2,
+                              alg.small_constant_function(T))
     tmp = zero(u)
     P = p_prototype(u, f)
     # We use P2 to store the last evaluation of the PDS
@@ -1251,10 +1267,12 @@ function alg_cache(alg::Union{MPRK43I, MPRK43II}, u, rate_prototype, ::Type{uElt
     if !(f isa PDSFunction || f isa ConservativePDSFunction)
         throw(ArgumentError("MPRK43 can only be applied to production-destruction systems"))
     end
+    T = primal_type(uEltypeNoUnits)
     a21, a31, a32, b1, b2, b3, c2, c3, beta1, beta2, q1, q2 = get_constant_parameters(alg,
-                                                                                      uEltypeNoUnits)
+                                                                                      T)
     MPRK43ConstantCache(a21, a31, a32, b1, b2, b3, c2, c3,
-                        beta1, beta2, q1, q2, alg.small_constant_function(uEltypeNoUnits))
+                        beta1, beta2, q1, q2,
+                        alg.small_constant_function(T))
 end
 
 function initialize!(integrator, cache::MPRK43ConstantCache)
@@ -1352,11 +1370,12 @@ function alg_cache(alg::Union{MPRK43I, MPRK43II}, u, rate_prototype, ::Type{uElt
                    uprev, uprev2, f, t, dt, reltol, p, calck,
                    ::Val{true},
                    verbose) where {uEltypeNoUnits, uBottomEltypeNoUnits, tTypeNoUnits}
+    T = primal_type(uEltypeNoUnits)
     a21, a31, a32, b1, b2, b3, c2, c3, beta1, beta2, q1, q2 = get_constant_parameters(alg,
-                                                                                      uEltypeNoUnits)
+                                                                                      T)
     tab = MPRK43ConstantCache(a21, a31, a32, b1, b2, b3, c2, c3,
                               beta1, beta2, q1, q2,
-                              alg.small_constant_function(uEltypeNoUnits))
+                              alg.small_constant_function(T))
     tmp = zero(u)
     tmp2 = zero(u)
     P = p_prototype(u, f)
