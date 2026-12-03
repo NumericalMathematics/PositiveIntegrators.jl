@@ -1160,6 +1160,75 @@ end
     end
 end
 
+# u[1] is converted into u[2], which has no outflow and vanishes initially. Then
+# σ[2] = floatmin in the first step, and the column of u[2] in the system matrix of the
+# weight form is σ[2] * e_2. The final value u[2](1) = u0[2] + (u0[1] - u[1](1)) depends
+# linearly on u0[2] with the derivative one for all schemes whose system matrices have
+# no entries from production terms of u[2] in this column. The partials of σ[2] must
+# cancel exactly.
+@testitem "Derivatives with respect to vanishing initial values" setup=[
+    Imports,
+    TestHelpers
+] begin
+    prod_oop(u, p, t) = [0 0; u[1] 0]
+    prod_static(u, p, t) = @SMatrix [0 0; u[1] 0]
+    function prod_ip!(P, u, p, t)
+        fill!(P, zero(eltype(P)))
+        P[2, 1] = u[1]
+        return nothing
+    end
+    function final_value(alg, u0, kind)
+        tspan = (0.0, 1.0)
+        T = eltype(u0)
+        if kind === :static
+            prob = ConservativePDSProblem(prod_static, SVector{2}(u0), tspan)
+        elseif kind === :oop
+            prob = ConservativePDSProblem(prod_oop, u0, tspan)
+        elseif kind === :dense
+            prob = ConservativePDSProblem(prod_ip!, u0, tspan)
+        elseif kind === :tridiagonal
+            prob = ConservativePDSProblem(prod_ip!, u0, tspan;
+                                          p_prototype = Tridiagonal(ones(T, 1), ones(T, 2),
+                                                                    ones(T, 1)))
+        else
+            prob = ConservativePDSProblem(prod_ip!, u0, tspan;
+                                          p_prototype = sparse(ones(T, 2, 2)))
+        end
+        sol = solve(prob, alg; dt = 0.1, adaptive = false)
+        @test SciMLBase.successful_retcode(sol)
+        return Vector(sol.u[end])
+    end
+
+    algs = (MPE(), MPRK22(1.0), MPRKO22(1.0, 0.75), MPRK43I(1.0, 0.5), MPRK43II(0.5),
+            SSPMPRK43(), MPDeC(3))
+    @testset "$alg, $kind" for alg in algs,
+                               kind in (:oop, :static, :dense, :tridiagonal, :sparse)
+
+        u0 = [1.0, 0.0]
+        J = ForwardDiff.jacobian(u -> final_value(alg, u, kind), u0)
+        h = 1.0e-6
+        fd1 = (final_value(alg, u0 + [h, 0], kind) - final_value(alg, u0 - [h, 0], kind)) /
+              (2 * h)
+        @test isapprox(J[:, 1], fd1; rtol = 1.0e-6)
+        if alg isa MPDeC
+            # The negative weights of MPDeC place production terms of u[2] in the
+            # column of u[2], so that u[2](1) depends on the Patankar weights of u[2].
+            # The scheme is differentiable at u0[2] = 0 from the right.
+            h = 1.0e-10
+            fd2 = (final_value(alg, u0 + [0, h], kind) - final_value(alg, u0, kind)) / h
+            @test isapprox(J[:, 2], fd2; rtol = 1.0e-4)
+        else
+            @test isapprox(J[:, 2], [0, 1]; atol = 1.0e-14)
+        end
+
+        # The partials -v * ∂σ[2] / σ[2]^2 of the ratio of the primal value v and σ[2]
+        # overflow for ∂σ[2] = 100, but they are not multiplied by the vanishing entries
+        # of column 2 of B.
+        J100 = ForwardDiff.jacobian(u -> final_value(alg, [u[1], 100 * u[2]], kind), u0)
+        @test isapprox(J100, [J[:, 1] 100 * J[:, 2]]; rtol = 1.0e-12, atol = 1.0e-12)
+    end
+end
+
 # LinearSolve's default solver throws an exception for some singular `Tridiagonal`
 # matrices instead of reporting a failure. With `linsolve = nothing`, the schemes
 # use `LUFactorization` for `Tridiagonal` matrices, so that the step is rejected.

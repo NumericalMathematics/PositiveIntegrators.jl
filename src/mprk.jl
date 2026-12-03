@@ -152,6 +152,8 @@ end
 # 2. `scale_columns!` (or `scale_columns` out of place) scales the columns of M,
 #    computes the factors finite_denominator(σ[j]) * s[j], and checks that the entries
 #    of M are finite.
+#    Number types with partials use a different scaling and different factors for
+#    some columns, see `has_partials`.
 # 3. `patankar_solve!` (or `patankar_solve`) solves the scaled system for y and computes
 #    x[j] = finite_denominator(σ[j]) * s[j] * y[j].
 # A solve is successful if the entries of M are finite, the linear solver reports
@@ -259,9 +261,73 @@ end
     return one(primal_type(typeof(Mjj)))
 end
 
+# Number types with partials (e.g., dual numbers of ForwardDiff.jl): if column j is
+# dominated by the denominator σ[j], the factor finite_denominator(σ[j]) * s[j] and the
+# diagonal entry of the scaled column j have the relative partials ∂σ[j] / σ[j], which
+# cancel in x[j] = factor * y[j]. For σ[j] ≈ floatmin (e.g., a component without outflow
+# that vanishes), this cancellation is catastrophic, although the partials of the
+# classical matrix are moderate. Thus, such columns are scaled additionally by the ratio
+# r[j] = v[j] / σ[j] of the primal value v[j] = value(σ[j]) and σ[j], whose primal value
+# is one. This gives the factor s[j] * v[j] without partials, and the scaled column
+# s[j] * r[j] * M[:, j] is the column of the classical matrix multiplied by s[j] * v[j],
+# so that its partials are those of the classical matrix. The diagonal entry is computed
+# as s[j] * (M[j, j] - σ[j]) * r[j] + s[j] * v[j], so that the partials of σ[j] cancel
+# exactly if column j of B has no partials. Zero entries without partials, in particular
+# M[j, j] - σ[j] = B[j, j] = 0 for a component without outflow, are not multiplied by
+# r[j], whose partials -v[j] * ∂σ[j] / σ[j]^2 overflow for σ[j] ≈ floatmin. Since
+# v[j] ≤ value(M[j, j]) ≤ 2 * v[j], the subtraction of the primal values is exact, and the
+# primal values of the scaled matrix and of the factor agree with those of the weight
+# form (and thus with a solve with the primal number type) unless
+# s[j] * (M[j, j] - σ[j]) is subnormal.
+# The weight form is kept for columns dominated by B, whose classical matrix has large
+# partials of the order of ∂σ[j] * B[:, j] / σ[j]^2. Partials of σ[j] that are not
+# finite (e.g., from u^s with 0 < s < 1 at u = 0) are not removed.
+@inline has_partials(::Type{T}) where {T} = primal_type(T) !== T
+
+# Whether column j with the diagonal entry Mjj and the denominator σj is dominated by σj:
+# v ≤ value(Mjj) ≤ 2 * v for the normal floating-point number v = value(σj)
+@inline function is_denominator_dominated(Mjj, σj)
+    v = SciMLBase.value(σj)
+    m = SciMLBase.value(Mjj)
+    return (floatmin(v) <= v) & (v <= m) & (m <= 2 * v) & isfinite(m)
+end
+
+@inline denominator_ratio(σj) = SciMLBase.value(σj) / σj
+
+# Entries of a column dominated by its denominator scaled by s * r with r =
+# `denominator_ratio(σj)`; zeros without partials stay zero, also if the partials of r
+# overflow
+@inline ratio_scaled(Mij, r, s) = iszero(Mij) ? Mij : (Mij * r) * s
+@inline function ratio_scaled_diagonal(Mjj, σj, r, s)
+    return ratio_scaled(Mjj - σj, r, s) + s * SciMLBase.value(σj)
+end
+
+# The scaling of column j with the diagonal entry Mjj and the denominator σj of a matrix
+# with element type T: (true, `denominator_ratio(σj)`) if T has partials and the column
+# is dominated by σj, and (false, one(σj)) otherwise
+@inline function denominator_scaling(Mjj, σj, ::Type{T}) where {T}
+    if has_partials(T) && is_denominator_dominated(Mjj, σj)
+        return true, denominator_ratio(σj)
+    end
+    return false, one(σj)
+end
+
+# The entry Mij of column j scaled by the power of two s and, if the column is
+# `dominated` by its denominator σj, by the ratio r (see `denominator_scaling`)
+@inline function scaled_entry(Mij, is_diagonal, σj, s, dominated, r)
+    dominated || return Mij * s
+    return is_diagonal ? ratio_scaled_diagonal(Mij, σj, r, s) : ratio_scaled(Mij, r, s)
+end
+
+# The factor of y[j] in x[j] for column j scaled by s
+@inline function scaled_factor(σj, s, dominated)
+    return dominated ? oftype(σj, s * SciMLBase.value(σj)) : finite_denominator(σj) * s
+end
+
 # Multiply the columns of the Patankar matrix M with the right-hand side b by the powers
-# of two s[j], store the factors finite_denominator(σ[j]) * s[j] in x, and return
-# whether the entries of M are finite (see "Patankar linear systems" above).
+# of two s[j], store the factors finite_denominator(σ[j]) * s[j] in x (see
+# `scaled_factor` for number types with partials), and return whether the entries of M
+# are finite (see "Patankar linear systems" above).
 # The scaling does not bound the solution y of the scaled system in all cases: for a
 # scaled column j, y[j] ≈ M[j, j] * w[j] can overflow if ‖b‖₁ is close to floatmax and
 # σ[j] is subnormal (the exponent of s[j] is bounded) or much smaller than M[j, j], which
@@ -285,12 +351,13 @@ end
         Mjj = M[j, j]
         finite &= isfinite(Mjj)
         s = diagonal_column_scale(Mjj, σ[j], bounds, σ_lo)
-        if !isone(s)
+        dominated, r = denominator_scaling(Mjj, σ[j], eltype(M))
+        if dominated || !isone(s)
             for i in axes(M, 1)
-                M[i, j] *= s
+                M[i, j] = scaled_entry(M[i, j], i == j, σ[j], s, dominated, r)
             end
         end
-        x[j] = finite_denominator(σ[j]) * s
+        x[j] = scaled_factor(σ[j], s, dominated)
     end
     return finite
 end
@@ -306,17 +373,18 @@ end
     for j in eachindex(d)
         finite &= isfinite(d[j])
         s = diagonal_column_scale(d[j], σ[j], bounds, σ_lo)
-        if !isone(s)
+        dominated, r = denominator_scaling(d[j], σ[j], eltype(M))
+        if dominated || !isone(s)
             # column j contains du[j - 1], d[j], and dl[j]
             if j > firstindex(d)
-                du[j - 1] *= s
+                du[j - 1] = scaled_entry(du[j - 1], false, σ[j], s, dominated, r)
             end
-            d[j] *= s
+            d[j] = scaled_entry(d[j], true, σ[j], s, dominated, r)
             if j < lastindex(d)
-                dl[j] *= s
+                dl[j] = scaled_entry(dl[j], false, σ[j], s, dominated, r)
             end
         end
-        x[j] = finite_denominator(σ[j]) * s
+        x[j] = scaled_factor(σ[j], s, dominated)
     end
     return finite
 end
@@ -328,6 +396,7 @@ end
     length(x) == length(σ) == size(M, 1) == size(M, 2) ||
         throw(DimensionMismatch("$(size(M)) matrix, but $(length(σ)) denominators and $(length(x)) outputs"))
     vals = nonzeros(M)
+    rows = rowvals(M)
     finite = true
     for j in axes(M, 2)
         c = abs(zero(eltype(M)))
@@ -337,6 +406,18 @@ end
         end
         finite &= isfinite(c)
         s = column_scale(c)
+        # Number types with partials use a separate path, which reads the diagonal entry;
+        # a path shared with Float64 is measurably slower for Float64.
+        if has_partials(eltype(M))
+            dominated, r = denominator_scaling(M[j, j], σ[j], eltype(M))
+            if dominated
+                for idx in nzrange(M, j)
+                    vals[idx] = scaled_entry(vals[idx], rows[idx] == j, σ[j], s, true, r)
+                end
+                x[j] = scaled_factor(σ[j], s, true)
+                continue
+            end
+        end
         if !isone(s)
             for idx in nzrange(M, j)
                 vals[idx] *= s
@@ -362,11 +443,16 @@ end
     Mdiag = diag(M)
     finite = all(isfinite, Mdiag)
     s = diagonal_column_scale.(Mdiag, σ, Ref(bounds), Ref(σ_lo))
-    factors = finite_denominator.(σ) .* s
-    if all(isone, s)
+    scaling = denominator_scaling.(Mdiag, σ, eltype(M))
+    dominated = first.(scaling)
+    r = last.(scaling)
+    factors = scaled_factor.(σ, s, dominated)
+    if !any(dominated) && all(isone, s)
         return M, factors, finite
     end
-    M_scaled = SMatrix{N, N, eltype(M)}(M[i, j] * s[j] for i in 1:N, j in 1:N)
+    M_scaled = SMatrix{N, N, eltype(M)}(scaled_entry(M[i, j], i == j, σ[j], s[j],
+                                                     dominated[j], r[j])
+                                        for i in 1:N, j in 1:N)
     return M_scaled, factors, finite
 end
 
