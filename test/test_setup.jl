@@ -43,7 +43,7 @@ end
            prob_pds_linmod_nonconservative, prob_pds_linmod_nonconservative_inplace
     export linear_advection_fd_upwind_f!, linear_advection_fd_upwind_P!,
            linear_advection_fd_upwind_D!
-    export ThresholdLinsolve
+    export ThresholdLinsolve, CountingLinsolve
 
     """
         experimental_orders_of_convergence(prob, alg, dts;
@@ -277,6 +277,23 @@ end
                                                    retcode = SciMLBase.ReturnCode.Failure)
         end
         u = Matrix(cache.A) \ Vector(cache.b)
+        return SciMLBase.build_linear_solution(alg, u, nothing, cache;
+                                               retcode = SciMLBase.ReturnCode.Success)
+    end
+
+    # Linear solver for test item "Rejected step attempts": it counts its solves and
+    # applies `action(count, u)` to the dense LU solution `u` of each.
+    mutable struct CountingLinsolve{F} <: LinearSolve.SciMLLinearSolveAlgorithm
+        action::F
+        count::Int
+    end
+    CountingLinsolve(action) = CountingLinsolve(action, 0)
+    LinearSolve.init_cacheval(::CountingLinsolve, args...; kwargs...) = nothing
+    function SciMLBase.solve!(cache::LinearSolve.LinearCache, alg::CountingLinsolve;
+                              kwargs...)
+        alg.count += 1
+        u = Matrix(cache.A) \ Vector(cache.b)
+        alg.action(alg.count, u)
         return SciMLBase.build_linear_solution(alg, u, nothing, cache;
                                                retcode = SciMLBase.ReturnCode.Success)
     end
