@@ -121,11 +121,43 @@ end
 end
 
 ### Patankar linear systems ###################################################################
-# A Patankar step solves a linear system M x = b for the new values x, where M is built by
-# `build_mprk_matrix` or `build_mprk_matrix!` (or the MPDeC builders). `patankar_solve!`
-# (or `patankar_solve` out of place) solves the system, counts the call of the linear
-# solver in `stats.nsolve` (see `count_linear_solve!`), and returns whether the solve was
-# successful.
+# A Patankar step solves a linear system for the new values x. Its classical form is
+#   (I + B diag(1 ./ σ)) x = b,
+# where σ contains the Patankar weight denominators and B holds dt times the production
+# and destruction terms (multiplied by the coefficients of the scheme), i.e.,
+# B[i, j] = -dt * P[i, j] for i ≠ j and B[j, j] = dt * (d[j] + sum_{i ≠ j} P[i, j]) for
+# an MPRK stage. All schemes solve the equivalent system for the Patankar weights
+# w = x ./ σ instead,
+#   M w = b,  M = diag(σ) + B,  x = σ .* w.
+# M is assembled without divisions by σ, so tiny denominators do not create huge or
+# infinite entries. For nonnegative production and destruction terms and σ > 0, M has a
+# positive diagonal, nonpositive off-diagonal entries, and column sums ≥ σ[j] > 0. Thus,
+# M is a nonsingular M-matrix and w ≥ 0 for b ≥ 0. For σ[j] = Inf, column j is set to
+# the limit e_j of the classical matrix (see `set_unit_column!`).
+#
+# Before the solve, columns of M are multiplied by powers of two s[j], and
+# x = (σ .* s) .* y with the solution y of the scaled system (see `scale_columns!`):
+# - Sparse matrices: all columns. Sparse LU factorizations (e.g., KLU and UMFPACK) can
+#   return inaccurate solutions with a successful return code if the column norms differ
+#   by many orders of magnitude, also if no diagonal entry is extreme.
+# - Dense, `Tridiagonal`, and static matrices: only the columns selected by
+#   `needs_scaling`, which prevents the overflow of w[j] for tiny σ[j]. LU
+#   factorizations with partial pivoting choose the same pivots for the scaled and the
+#   unscaled matrix, so that the scaling changes the results only where the unscaled
+#   solve overflows or underflows.
+#
+# A solve consists of three steps:
+# 1. A builder (`build_mprk_matrix`, `build_mprk_matrix!`, or the MPDeC builders)
+#    assembles M including the unit columns.
+# 2. `scale_columns!` (or `scale_columns` out of place) scales the columns of M,
+#    computes the factors finite_denominator(σ[j]) * s[j], and checks that the entries
+#    of M are finite.
+# 3. `patankar_solve!` (or `patankar_solve`) solves the scaled system for y and computes
+#    x[j] = finite_denominator(σ[j]) * s[j] * y[j].
+# A solve is successful if the entries of M are finite, the linear solver reports
+# success, and x is finite. If the entries of M are not finite, the linear solver is not
+# called, since some linear solvers (e.g., `SVDFactorization`) throw an exception for
+# them. `stats.nsolve` counts the calls of the linear solver (see `count_linear_solve!`).
 
 # Count a call of the linear solver in the statistics `stats` of the integrator; tests
 # of internal functions pass `nothing`.
@@ -145,24 +177,226 @@ end
 linsolve_algorithm(linsolve, M) = linsolve
 linsolve_algorithm(::Nothing, M::Tridiagonal) = LUFactorization()
 
+# The factor of w[j] in x[j]: the Patankar weight denominator σ[j], or oneunit(σ[j]) for
+# the unit column of σ[j] = Inf
+@inline finite_denominator(σ) = ifelse(isinf(σ), oneunit(σ), σ)
+
 # The type of the primal values `SciMLBase.value` of numbers of type T, e.g., Float64 for
 # dual numbers of ForwardDiff.jl with Float64 values. The coefficients and small constants
 # of the schemes use this type.
 primal_type(::Type{T}) where {T} = typeof(SciMLBase.value(zero(T)))
 
-# Solve the Patankar system M x = rhs and return x and whether the solve was successful,
-# i.e., the linear solver reports success and x is finite
-@inline function patankar_solve(M, rhs, linsolve, stats)
+# The scaling is determined by the primal values `SciMLBase.value(c)`, e.g., of dual
+# numbers of ForwardDiff.jl, which are floating-point numbers. Number types whose primal
+# values are not floating-point numbers (e.g., Unitful.jl quantities) are not scaled.
+
+# The power of two s with 1 ≤ s * c < 2 for the maximum c ≥ 0 of the absolute values of
+# the entries in a column, and one if c is zero or not finite. The exponent is bounded
+# such that s is finite for subnormal c. s has the type of the primal value of c.
+column_scale(c) = _column_scale(SciMLBase.value(c))
+
+function _column_scale(c::AbstractFloat)
+    if iszero(c) || !isfinite(c)
+        return one(c)
+    end
+    # ldexp(x, n) = x * 2^n
+    return ldexp(one(c), min(-exponent(c), exponent(floatmax(c))))
+end
+_column_scale(c) = one(c)
+
+# The bounds 2^-e and 2^e with e = exponent(floatmax) ÷ 2 of the diagonal entries of
+# unscaled columns of dense, `Tridiagonal`, and static matrices; `nothing` if the primal
+# values of T are not floating-point numbers
+@inline extreme_bounds(::Type{T}) where {T} = _extreme_bounds(primal_type(T))
+
+@inline function _extreme_bounds(::Type{T}) where {T <: AbstractFloat}
+    e = exponent(floatmax(T)) ÷ 2
+    # ldexp(x, n) = x * 2^n
+    return ldexp(one(T), -e), ldexp(one(T), e)
+end
+_extreme_bounds(::Type) = nothing
+
+# Whether the absolute value of the diagonal entry c lies outside the range of
+# `extreme_bounds`. A NaN entry gives a NaN solution, which is rejected anyway.
+@inline function is_extreme(c, (lo, hi))
+    a = abs(c)
+    return (a < lo) | (a > hi)
+end
+is_extreme(c, ::Nothing) = false
+
+# The lower bound 2^-e * ‖b‖₁ of the denominators σ[j] of unscaled columns of dense,
+# `Tridiagonal`, and static matrices for the right-hand side b; `nothing` if the primal
+# values are not floating-point numbers
+denominator_bound(b, (lo, hi)) = sum(abs, b) * lo
+denominator_bound(b, ::Nothing) = nothing
+
+# Whether the denominator σj is below the bound σ_lo of `denominator_bound`, so that the
+# weight w[j] can exceed 2^e; false for σj = Inf. A NaN bound gives a NaN solution, which
+# is rejected anyway.
+@inline is_small_denominator(σj, σ_lo) = σj < σ_lo
+is_small_denominator(σj, ::Nothing) = false
+
+# Whether column j of a dense, `Tridiagonal`, or static matrix with the diagonal entry
+# Mjj and the denominator σj is scaled: Mjj lies outside the `bounds` of `extreme_bounds`
+# or σj is below the bound σ_lo of `denominator_bound`. Unit columns from σj = Inf are not
+# scaled. Since M⁻¹ ≥ 0 and the column sums of M are ≥ finite_denominator(σ[j]), the
+# weights satisfy
+#   sum_j finite_denominator(σ[j]) * |w[j]| ≤ ‖b‖₁,
+# so that |w[j]| ≤ 2^e if σ[j] ≥ 2^-e * ‖b‖₁. Unscaled columns with finite σ[j] thus have
+# |M[j, j] * w[j]| ≤ 2^(2e) < floatmax.
+@inline function needs_scaling(Mjj, σj, bounds, σ_lo)
+    return (is_extreme(Mjj, bounds) & !isinf(σj)) | is_small_denominator(σj, σ_lo)
+end
+
+# The power of two s[j] for column j of a dense, `Tridiagonal`, or static matrix:
+# `column_scale(abs(Mjj))` if `needs_scaling`, and one otherwise. The diagonal entry has
+# the maximal absolute value of its column, since the off-diagonal entries are
+# nonpositive and the column sums are positive.
+@inline function diagonal_column_scale(Mjj, σj, bounds, σ_lo)
+    if needs_scaling(Mjj, σj, bounds, σ_lo)
+        return column_scale(abs(Mjj))
+    end
+    return one(primal_type(typeof(Mjj)))
+end
+
+# Multiply the columns of the Patankar matrix M with the right-hand side b by the powers
+# of two s[j], store the factors finite_denominator(σ[j]) * s[j] in x, and return
+# whether the entries of M are finite (see "Patankar linear systems" above).
+# The scaling does not bound the solution y of the scaled system in all cases: for a
+# scaled column j, y[j] ≈ M[j, j] * w[j] can overflow if ‖b‖₁ is close to floatmax and
+# σ[j] is subnormal (the exponent of s[j] is bounded) or much smaller than M[j, j], which
+# makes the solve fail. The factor finite_denominator(σ[j]) * s[j] ≈ σ[j] / M[j, j]
+# underflows if σ[j] / M[j, j] < floatmin, which gives x[j] = 0.
+# The methods are inlined since the call overhead is measurable for small systems.
+# Dense and `Tridiagonal` matrices: the columns selected by `needs_scaling`. Only the
+# diagonal entries are checked: for nonnegative production and destruction terms, each
+# off-diagonal entry of a column is added with the opposite sign to the diagonal entry of
+# the same column, so that a non-finite entry of a column makes its diagonal entry
+# non-finite (Inf or NaN). This also holds for the MPDeC builders, which place the terms
+# of negative coefficients at transposed positions.
+@inline function scale_columns!(x, M::AbstractMatrix, σ, b)
+    Base.require_one_based_indexing(x, M, σ)
+    length(x) == length(σ) == size(M, 1) == size(M, 2) ||
+        throw(DimensionMismatch("$(size(M)) matrix, but $(length(σ)) denominators and $(length(x)) outputs"))
+    bounds = extreme_bounds(eltype(M))
+    σ_lo = denominator_bound(b, bounds)
+    finite = true
+    for j in axes(M, 2)
+        Mjj = M[j, j]
+        finite &= isfinite(Mjj)
+        s = diagonal_column_scale(Mjj, σ[j], bounds, σ_lo)
+        if !isone(s)
+            for i in axes(M, 1)
+                M[i, j] *= s
+            end
+        end
+        x[j] = finite_denominator(σ[j]) * s
+    end
+    return finite
+end
+
+@inline function scale_columns!(x, M::Tridiagonal, σ, b)
+    (; dl, d, du) = M
+    Base.require_one_based_indexing(x, d, σ)
+    length(x) == length(σ) == length(d) ||
+        throw(DimensionMismatch("$(length(d)) columns, but $(length(σ)) denominators and $(length(x)) outputs"))
+    bounds = extreme_bounds(eltype(M))
+    σ_lo = denominator_bound(b, bounds)
+    finite = true
+    for j in eachindex(d)
+        finite &= isfinite(d[j])
+        s = diagonal_column_scale(d[j], σ[j], bounds, σ_lo)
+        if !isone(s)
+            # column j contains du[j - 1], d[j], and dl[j]
+            if j > firstindex(d)
+                du[j - 1] *= s
+            end
+            d[j] *= s
+            if j < lastindex(d)
+                dl[j] *= s
+            end
+        end
+        x[j] = finite_denominator(σ[j]) * s
+    end
+    return finite
+end
+
+# Sparse matrices: all columns, with s[j] = `column_scale` of the maximal absolute entry
+# of column j; all stored entries are checked
+@inline function scale_columns!(x, M::AbstractSparseMatrixCSC, σ, b)
+    Base.require_one_based_indexing(x, σ)
+    length(x) == length(σ) == size(M, 1) == size(M, 2) ||
+        throw(DimensionMismatch("$(size(M)) matrix, but $(length(σ)) denominators and $(length(x)) outputs"))
+    vals = nonzeros(M)
+    finite = true
+    for j in axes(M, 2)
+        c = abs(zero(eltype(M)))
+        for idx in nzrange(M, j)
+            # `max` returns NaN if an argument is NaN
+            c = max(c, abs(vals[idx]))
+        end
+        finite &= isfinite(c)
+        s = column_scale(c)
+        if !isone(s)
+            for idx in nzrange(M, j)
+                vals[idx] *= s
+            end
+        end
+        x[j] = finite_denominator(σ[j]) * s
+    end
+    return finite
+end
+
+# Out-of-place versions returning the scaled matrix, the factors
+# finite_denominator.(σ) .* s, and whether the entries of M are finite; M can be
+# modified.
+function scale_columns(M, σ, b)
+    factors = similar(σ)
+    finite = scale_columns!(factors, M, σ, b)
+    return M, factors, finite
+end
+
+@inline function scale_columns(M::StaticMatrix{N, N}, σ, b) where {N}
+    bounds = extreme_bounds(eltype(M))
+    σ_lo = denominator_bound(b, bounds)
+    Mdiag = diag(M)
+    finite = all(isfinite, Mdiag)
+    s = diagonal_column_scale.(Mdiag, σ, Ref(bounds), Ref(σ_lo))
+    factors = finite_denominator.(σ) .* s
+    if all(isone, s)
+        return M, factors, finite
+    end
+    M_scaled = SMatrix{N, N, eltype(M)}(M[i, j] * s[j] for i in 1:N, j in 1:N)
+    return M_scaled, factors, finite
+end
+
+# Solve the Patankar system M w = rhs and return x = finite_denominator.(σ) .* w and
+# whether the solve was successful. M can be modified.
+@inline function patankar_solve(M, rhs, σ, linsolve, stats)
+    M_scaled, factors, finite_matrix = scale_columns(M, σ, rhs)
+    if !finite_matrix
+        # Some linear solvers (e.g., `SVDFactorization`) throw for non-finite entries.
+        # The returned x only has the type of a solution (the weights are unitless);
+        # its values are not used if the solve fails.
+        return factors .* (rhs ./ oneunit(eltype(rhs))), false
+    end
     count_linear_solve!(stats)
-    sol = solve(LinearProblem(M, rhs), linsolve_algorithm(linsolve, M))
-    x = sol.u
+    sol = solve(LinearProblem(M_scaled, rhs), linsolve_algorithm(linsolve, M_scaled))
+    x = factors .* sol.u
     return x, linsolve_successful(sol) && all(isfinite, x)
 end
 
-# In-place version: solve the Patankar system M x = b with the linear solver cache
-# `linsolve`, store the solution in x, and return whether the solve was successful.
-# x must not alias M or b.
-@inline function patankar_solve!(x, M, b, linsolve, stats)
+# In-place version: solve the Patankar system M w = b with the linear solver cache
+# `linsolve`, store x = finite_denominator.(σ) .* w in x, and return whether the solve
+# was successful. M is overwritten. x may alias σ, since `scale_columns!` writes x[j]
+# after its last read of σ[j], but x must not alias M or b. If the entries of M are not
+# finite, the linear solver is not called, and x contains the factors of
+# `scale_columns!`.
+@inline function patankar_solve!(x, M, b, σ, linsolve, stats)
+    # x stores the factors finite_denominator(σ[j]) * s[j] until y is known
+    finite_matrix = scale_columns!(x, M, σ, b)
+    # Some linear solvers (e.g., `SVDFactorization`) throw for non-finite entries.
+    finite_matrix || return false
     linsolve.A = M
     # b must be assigned also if it is the array `linsolve.b` that the callers fill in
     # place: the cache of LinearSolve.jl for dual numbers of ForwardDiff.jl
@@ -172,12 +406,12 @@ end
     count_linear_solve!(stats)
     sol = solve!(linsolve)
     y = sol.u
-    # Copy the solution and check that it is finite in a single loop without branches.
-    # This is significantly faster than `x .= y` followed by `all(isfinite, x)`, which
+    # Compute x and check that it is finite in a single loop without branches.
+    # This is significantly faster than `x .*= y` followed by `all(isfinite, x)`, which
     # branches on each entry to stop at the first non-finite value.
     finite = true
     for i in eachindex(x, y)
-        xi = y[i]
+        xi = x[i] * y[i]
         x[i] = xi
         finite &= isfinite(xi)
     end
@@ -196,13 +430,13 @@ end
                                      P2 = P)
     rhs = v + dt * diag(P2)
     M = build_mprk_matrix(P, σ, dt, d)
-    return patankar_solve(M, rhs, linsolve, stats)
+    return patankar_solve(M, rhs, σ, linsolve, stats)
 end
 
 # Version for ConservativePDSFunctions (conservative PDS)
 function basic_patankar_step(v, P, σ, dt, linsolve, stats, d::Nothing, P2 = P)
     M = build_mprk_matrix(P, σ, dt)
-    return patankar_solve(M, v, linsolve, stats)
+    return patankar_solve(M, v, σ, linsolve, stats)
 end
 
 # in-place implementations
@@ -236,16 +470,12 @@ end
 # right-hand side `linsolve.b`
 @inline function build_and_solve!(u, P, σ, dt, d, linsolve, stats)
     build_mprk_matrix!(P, P, σ, dt, d)
-    return patankar_solve!(u, P, linsolve.b, linsolve, stats)
+    return patankar_solve!(u, P, linsolve.b, σ, linsolve, stats)
 end
 
 ### build_mprk_matrix ############################################################
-# These functions build the system matrix M that needs to be solved in each
-# Patankar step.
-# The diagonal is formed as 1 + dt * (...) / σ[i], not as
-# (σ[i] + dt * (...)) / σ[i]: a Patankar weight denominator can overflow
-# to Inf, which gives the finite limit 1 in the first form and Inf/Inf = NaN in
-# the second. For the same reason, divisions by σ are not marked @fastmath.
+# These functions build the system matrix M = diag(σ) + B of the weight form of the
+# Patankar step, see above.
 
 # out-of-place for dense matrices
 function build_mprk_matrix(P, σ, dt, d = nothing)
@@ -281,21 +511,28 @@ end
 end
 @muladd @inline function build_mprk_matrix(P::StaticMatrix{N, N, T}, σ, dt,
                                            d = nothing) where {N, T}
-    return SMatrix{N, N, T}((i == j) ?
-                            # diagonal: sum over P[k, i] where k != i
-                            1 +
-                            dt *
-                            (sum_offdiagonal_col(P, i) + (d === nothing ? zero(T) : d[i])) /
-                            σ[i] :
-                            # off-diagonal
-                            -(dt * P[i, j]) / σ[j]
+    M = SMatrix{N, N, T}((i == j) ?
+                         # diagonal: sum over P[k, i] where k != i
+                         add_denominator(σ[i], dt,
+                                         sum_offdiagonal_col(P, i) +
+                                         (d === nothing ? zero(T) : d[i])) :
+                         # off-diagonal
+                         -(dt * P[i, j])
+                         for i in 1:N, j in 1:N)
+    any(isinf, σ) || return M
+    # see `set_unit_column!`
+    return SMatrix{N, N, T}(isinf(σ[j]) ?
+                            (i == j ?
+                             unit_diagonal(σ[j], M[j, j],
+                                           all(k -> k == j || isfinite(M[k, j]), 1:N)) :
+                             zero(T)) : M[i, j]
                             for i in 1:N, j in 1:N)
 end
 
 # in-place for dense arrays
 @muladd function build_mprk_matrix!(M, P, σ, dt, d = nothing)
-    # M[i,i] = 1 + dt * (d[i] + sum_j≠i P[j,i]) / σ[i]
-    # M[i,j] = -dt * P[i,j] / σ[j]
+    # M[i,i] = σ[i] + dt * (d[i] + sum_j≠i P[j,i])
+    # M[i,j] = -dt * P[i,j]
     # TODO: the performance of this can likely be improved
     Base.require_one_based_indexing(M, P, σ)
     @assert size(M, 1) == size(M, 2) == size(P, 1) == size(P, 2) == length(σ)
@@ -319,12 +556,12 @@ end
     end
 
     # Run through P and fill M accordingly.
-    # If P[i,j] ≠ 0 set M[i,j] = -dt*P[i,j]/σ[j] and add dt*P[i,j] to M[j,j].
+    # If P[i,j] ≠ 0 set M[i,j] = -dt*P[i,j] and add dt*P[i,j] to M[j,j].
     @inbounds @simd for I in CartesianIndices(P)
         if I[1] != I[2]
             if !iszero(P[I])
                 dtP = dt * P[I]
-                M[I] = -dtP / σ[I[2]]
+                M[I] = -dtP
                 M[I[2], I[2]] += dtP
             else
                 M[I] = zeroM
@@ -332,18 +569,17 @@ end
         end
     end
 
-    # Divide by the Patankar weight denominators and add the identity
-    @inbounds @simd for i in eachindex(σ)
-        M[i, i] = 1 + M[i, i] / σ[i]
-    end
+    add_denominators!(M, σ)
+
+    set_unit_columns!(M, σ)
 
     return nothing
 end
 
 # in-place optimized version for Tridiagonal matrices
 @muladd function build_mprk_matrix!(M::Tridiagonal, P::Tridiagonal, σ, dt, d = nothing)
-    # M[i,i] = 1 + dt * (d[i] + sum_j≠i P[j,i]) / σ[i]
-    # M[i,j] = -dt * P[i,j] / σ[j]
+    # M[i,i] = σ[i] + dt * (d[i] + sum_j≠i P[j,i])
+    # M[i,j] = -dt * P[i,j]
     Base.require_one_based_indexing(M.dl, M.d, M.du,
                                     P.dl, P.d, P.du, σ)
     @assert length(M.dl) + 1 == length(M.d) == length(M.du) + 1 ==
@@ -363,19 +599,19 @@ end
 
     for i in eachindex(M.dl, P.dl)
         dtP = dt * P.dl[i]
-        M.dl[i] = -dtP / σ[i]
+        M.dl[i] = -dtP
         M.d[i] += dtP
     end
 
     for i in eachindex(M.du, P.du)
         dtP = dt * P.du[i]
-        M.du[i] = -dtP / σ[i + 1]
+        M.du[i] = -dtP
         M.d[i + 1] += dtP
     end
 
-    for i in eachindex(M.d, σ)
-        M.d[i] = 1 + M.d[i] / σ[i]
-    end
+    add_denominators!(M, σ)
+
+    set_unit_columns!(M, σ)
 
     return nothing
 end
@@ -384,8 +620,8 @@ end
 # other sparse matrices use the generic version above
 @muladd function build_mprk_matrix!(M::AbstractSparseMatrixCSC, P::AbstractSparseMatrixCSC,
                                     σ, dt, d = nothing)
-    # M[i,i] = 1 + dt * (d[i] + sum_j≠i P[j,i]) / σ[i]
-    # M[i,j] = -dt * P[i,j] / σ[j]
+    # M[i,i] = σ[i] + dt * (d[i] + sum_j≠i P[j,i])
+    # M[i,j] = -dt * P[i,j]
     # M must store all diagonal entries. P need not store them unless M === P,
     # as in the in-place Patankar steps.
     Base.require_one_based_indexing(M, P, σ)
@@ -408,15 +644,16 @@ end
                     idx_diag = idx
                 else
                     val += vals[idx]
-                    vals[idx] = -dt * vals[idx] / σ[j]
+                    vals[idx] = -dt * vals[idx]
                 end
             end
             idx_diag == 0 && throw_missing_entry(j, j)
             if isnothing(d)
-                vals[idx_diag] = 1 + dt * val / σ[j]
+                vals[idx_diag] = add_denominator(σ[j], dt, val)
             else
-                vals[idx_diag] = 1 + dt * (d[j] + val) / σ[j]
+                vals[idx_diag] = add_denominator(σ[j], dt, d[j] + val)
             end
+            isinf(σ[j]) && set_unit_column!(M, j, σ[j])
         end
         return nothing
     end
@@ -448,9 +685,9 @@ end
 
             # Finally, we set the diagonal entry of M
             if isnothing(d)
-                M_vals[idx_M] = 1 + dt * val / σ[i]
+                M_vals[idx_M] = add_denominator(σ[i], dt, val)
             else
-                M_vals[idx_M] = 1 + dt * (d[i] + val) / σ[i]
+                M_vals[idx_M] = add_denominator(σ[i], dt, d[i] + val)
             end
         end
     end
@@ -480,7 +717,7 @@ end
                 elseif i_P == i
                     # P has a nonzero entry at this position
                     if i != j
-                        M_vals[idx_M] = -dt * P_vals[idx_P] / σ[j]
+                        M_vals[idx_M] = -dt * P_vals[idx_P]
                     end
                     iter_P = iterate(nzrange(P, j), last(iter_P))
                 else
@@ -499,6 +736,71 @@ end
         end
     end
 
+    set_unit_columns!(M, σ)
+
+    return nothing
+end
+
+# Set the columns j of M with σ[j] = Inf to oneunit(σ[j]) * e_j: if the entries of
+# column j of B are finite, column j of the classical matrix is the unit vector e_j for
+# σ[j] = Inf, and x[j] = w[j] (see `finite_denominator`). If column j of B has non-finite
+# entries, the classical matrix has the indeterminate entries ±Inf / Inf; then M[j, j] is
+# set to NaN, so that the solve fails (see `add_denominator` and `unit_diagonal`).
+function set_unit_columns!(M, σ)
+    Base.require_one_based_indexing(M, σ)
+    size(M, 1) == size(M, 2) == length(σ) ||
+        throw(DimensionMismatch("$(size(M)) matrix, but $(length(σ)) denominators"))
+    any(isinf, σ) || return nothing
+    for j in eachindex(σ)
+        if isinf(σ[j])
+            set_unit_column!(M, j, σ[j])
+        end
+    end
+    return nothing
+end
+
+# The diagonal entry σj + Bjj of M with the denominator σj and Bjj = B[j, j]. For
+# σj = Inf, the sum is Inf also for Bjj = Inf; then NaN is returned, so that
+# `unit_diagonal` detects the non-finite entry of B. The method with three arguments
+# computes σj + dt * b with a fused multiply-add.
+@inline function add_denominator(σj, Bjj)
+    Mjj = σj + Bjj
+    # Mjj - Mjj is NaN since Mjj is Inf or NaN if the condition holds
+    return ifelse(isinf(σj) & !isfinite(Bjj), Mjj - Mjj, Mjj)
+end
+@muladd @inline function add_denominator(σj, dt, b)
+    Mjj = σj + dt * b
+    return ifelse(isinf(σj) & !isfinite(dt * b), Mjj - Mjj, Mjj)
+end
+
+# Add the denominators σ to the diagonal entries B[j, j] stored in M with
+# `add_denominator`
+function add_denominators!(M, σ)
+    Base.require_one_based_indexing(M, σ)
+    size(M, 1) == size(M, 2) == length(σ) ||
+        throw(DimensionMismatch("$(size(M)) matrix, but $(length(σ)) denominators"))
+    for j in eachindex(σ)
+        M[j, j] = add_denominator(σ[j], M[j, j])
+    end
+    return nothing
+end
+
+function add_denominators!(M::Tridiagonal, σ)
+    for j in eachindex(M.d, σ)
+        M.d[j] = add_denominator(σ[j], M.d[j])
+    end
+    return nothing
+end
+
+function add_denominators!(M::AbstractSparseMatrixCSC, σ)
+    Base.require_one_based_indexing(σ)
+    size(M, 1) == size(M, 2) == length(σ) ||
+        throw(DimensionMismatch("$(size(M)) matrix, but $(length(σ)) denominators"))
+    vals = nonzeros(M)
+    for j in axes(M, 2)
+        idx = stored_index(M, j, j)
+        vals[idx] = add_denominator(σ[j], vals[idx])
+    end
     return nothing
 end
 
@@ -517,6 +819,64 @@ end
         throw(ArgumentError("The MPRK matrix does not store the diagonal entry in column $j."))
     end
     throw(ArgumentError("The MPRK matrix does not store the entry ($i, $j)."))
+end
+
+# The diagonal entry of the unit column j for σ[j] = σj = Inf: oneunit(σj) if the
+# column was finite apart from the denominator, i.e., the off-diagonal entries are finite
+# and the diagonal entry Mjj = `add_denominator(σj, B[j, j])` is not NaN, and NaN
+# otherwise.
+@inline function unit_diagonal(σj, Mjj, offdiagonal_finite)
+    if offdiagonal_finite & !isnan(Mjj)
+        return oneunit(σj)
+    end
+    # NaN of the type of σj, since σj = Inf
+    return σj - σj
+end
+
+# Set column j of M to `unit_diagonal` * e_j
+@inline function set_unit_column!(M, j, σj)
+    offdiagonal_finite = true
+    for i in axes(M, 1)
+        if i != j
+            offdiagonal_finite &= isfinite(M[i, j])
+            M[i, j] = zero(eltype(M))
+        end
+    end
+    M[j, j] = unit_diagonal(σj, M[j, j], offdiagonal_finite)
+    return nothing
+end
+
+@inline function set_unit_column!(M::Tridiagonal, j, σj)
+    # column j contains du[j - 1], d[j], and dl[j]
+    offdiagonal_finite = true
+    if j > firstindex(M.d)
+        offdiagonal_finite &= isfinite(M.du[j - 1])
+        M.du[j - 1] = zero(eltype(M.du))
+    end
+    if j < lastindex(M.d)
+        offdiagonal_finite &= isfinite(M.dl[j])
+        M.dl[j] = zero(eltype(M.dl))
+    end
+    M.d[j] = unit_diagonal(σj, M.d[j], offdiagonal_finite)
+    return nothing
+end
+
+@inline function set_unit_column!(M::AbstractSparseMatrixCSC, j, σj)
+    rows = rowvals(M)
+    vals = nonzeros(M)
+    offdiagonal_finite = true
+    idx_diag = 0
+    for idx in nzrange(M, j)
+        if rows[idx] == j
+            idx_diag = idx
+        else
+            offdiagonal_finite &= isfinite(vals[idx])
+            vals[idx] = zero(eltype(vals))
+        end
+    end
+    idx_diag == 0 && throw_missing_entry(j, j)
+    vals[idx_diag] = unit_diagonal(σj, vals[idx_diag], offdiagonal_finite)
+    return nothing
 end
 
 # We use MPRKMutableCache as supertype for all MPRK scheme caches

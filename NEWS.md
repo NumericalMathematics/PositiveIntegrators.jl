@@ -41,6 +41,13 @@ for human readability.
 - All schemes can be used with dual numbers of ForwardDiff.jl. Previously, most
   schemes threw a `MethodError`, and in-place schemes returned wrong solutions
   for dual numbers.
+- All schemes solve their linear systems for the Patankar weights `u ./ σ` with
+  column scaling. This avoids overflow for tiny Patankar weight denominators `σ`
+  and makes sparse LU factorizations accurate. For dense, `Tridiagonal`, and
+  static matrices without tiny or overflowing Patankar weight denominators, the
+  results agree with the previous version up to rounding errors. If a system
+  matrix has non-finite entries, the step is rejected without calling the linear
+  solver; `sol.stats.nsolve` counts only the calls of the linear solver.
 
 ### Added
 
