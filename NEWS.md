@@ -48,9 +48,6 @@ for human readability.
   results agree with the previous version up to rounding errors. If a system
   matrix has non-finite entries, the step is rejected without calling the linear
   solver; `sol.stats.nsolve` counts only the calls of the linear solver.
-- For problems with dual numbers of ForwardDiff.jl, derivatives with respect to
-  components with tiny Patankar weight denominators (e.g., vanishing initial
-  values without outflow) are accurate.
 
 ### Added
 
