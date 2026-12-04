@@ -82,7 +82,7 @@ end
 
     # Run through P and fill M accordingly.
     # If P[i,j] ≠ 0 set M[i,j] = -dt*P[i,j] and add dt*P[i,j] to M[j,j].
-    @inbounds @simd for I in CartesianIndices(P)
+    @inbounds for I in CartesianIndices(P)
         if I[1] != I[2]
             if !iszero(P[I])
                 dtP = dt * P[I]
