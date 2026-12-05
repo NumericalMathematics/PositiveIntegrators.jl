@@ -59,10 +59,26 @@ never stage them, so do not use `git add -A` or `git add .`.
   - The keyword argument `linear_invariants` (rows are the linear invariants)
     is experimental: it is only stored and used in tests, not read by the
     solvers.
-- `src/mprk.jl` contains the building blocks shared by all schemes;
+- Building blocks shared by all schemes:
+  - `src/mprk_common.jl`: Patankar weight denominators with the small
+    constant (`add_small_constant`), allocation of production matrices
+    (`p_prototype`), evaluation and linear combinations of production and
+    destruction terms (`evaluate_pds`, `lincomb`), the supertype
+    `MPRKMutableCache`, the rejection of step attempts (`reject_step!`), and
+    the error estimate (`set_error_estimate!`).
+  - `src/patankar_matrix.jl`: assembly of the matrices of Patankar steps
+    (`build_mprk_matrix`, `build_mprk_matrix!`) including the columns of
+    infinite denominators (`set_unit_columns!`).
+  - `src/patankar_solve.jl`: the overview "Patankar linear systems", the
+    column scaling (`scale_columns`, `scale_columns!`), the linear solves
+    (`patankar_solve`, `patankar_solve!`), and `basic_patankar_step`.
+
   `build_mprk_matrix` has separate methods for dense, sparse, and static
-  matrices, and `build_mprk_matrix!` for dense, `Tridiagonal`, and sparse
-  matrices, so a fix in one method usually needs to be applied to the others.
+  matrices, and `build_mprk_matrix!` and `scale_columns!` for dense,
+  `Tridiagonal`, and sparse matrices, so a fix in one method usually needs to
+  be applied to the others.
+- `src/mprk.jl` contains the schemes `MPE`, `MPRK22`, `MPRK43I`, and
+  `MPRK43II`.
 - Each scheme follows the OrdinaryDiffEqCore.jl pattern: an algorithm type, a
   constant cache for out-of-place and a mutable cache for in-place problems
   (`alg_cache`), `initialize!`, and `perform_step!`. `src/interpolation.jl`

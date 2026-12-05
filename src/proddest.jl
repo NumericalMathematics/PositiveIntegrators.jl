@@ -481,7 +481,7 @@ function (PD::ConservativePDSStdRHS)(u, p, t)
     P = PD.p(u, p, t)
 
     f = zeros(eltype(P), size(u))
-    @fastmath @inbounds @simd for I in CartesianIndices(P)
+    @fastmath @inbounds for I in CartesianIndices(P)
         if !iszero(P[I])
             f[I[1]] += P[I]
             f[I[2]] -= P[I]
@@ -499,7 +499,7 @@ function (PD::ConservativePDSStdRHS)(u::SVector, p, t)
         f[i] = zeroT
     end
 
-    @fastmath @inbounds @simd for I in CartesianIndices(P)
+    @fastmath @inbounds for I in CartesianIndices(P)
         if !iszero(P[I])
             f[I[1]] += P[I]
             f[I[2]] -= P[I]
