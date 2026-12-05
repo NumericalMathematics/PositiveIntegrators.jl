@@ -295,7 +295,7 @@ end
 
     rhs .= uprev
 
-    @inbounds @simd for r in 1:M_plus_1
+    @inbounds for r in 1:M_plus_1
         th = theta[r, m]
         dt_th = dt * th
         P = prod(C[:, r], p, t + nodes[r] * dt)
@@ -342,7 +342,7 @@ end
         fill!(Mmat, zeroMmat)
     end
 
-    @inbounds @simd for r in 1:M_plus_1
+    @inbounds for r in 1:M_plus_1
         th = theta[r, m]
         dt_th = dt * th
 
@@ -366,7 +366,7 @@ end
     @assert size(M, 1) == size(M, 2) == size(P, 1) == size(P, 2)
 
     if dt_th ≥ 0
-        @inbounds @simd for I in CartesianIndices(P)
+        @inbounds for I in CartesianIndices(P)
             if !iszero(P[I])
                 dt_th_P = dt_th * P[I]
                 if I[1] != I[2]
@@ -388,7 +388,7 @@ end
             end
         end
     else # dt_th ≤ 0
-        @inbounds @simd for I in CartesianIndices(P)
+        @inbounds for I in CartesianIndices(P)
             if !iszero(P[I])
                 dt_th_P = dt_th * P[I]
                 if I[1] != I[2]
