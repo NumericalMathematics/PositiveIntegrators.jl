@@ -28,7 +28,6 @@
                        UMFPACKFactorization, KrylovJL_GMRES, SVDFactorization
 
     using DiffEqCallbacks: DiscreteCallback, PresetTimeCallback, ContinuousCallback
-    
 end
 
 # Helper functions and test problems shared by several test items. They are defined
