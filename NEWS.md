@@ -54,6 +54,10 @@ for human readability.
 - MPDeC methods of Öffner and Torlo
 - MPRKO22 methods of Ávila et al.
 - HIRES test problem `prob_pds_hires`
+- MPLM methods `MPLM22`, `MPLM33`, `MPLM43`, `MPLM54`, `MPLM75`, and `MPLM106` of
+  Izzo et al.
+- COVID-19 test problem `prob_pds_saceirqd` and test problem `prob_pds_diffusion` for
+  a diffusion equation with spatially varying diffusion coefficient
 
 ## Changes when updating to v0.2 from v0.1.x
 
