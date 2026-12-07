@@ -715,15 +715,14 @@ function f_diffusion!(du, u, p, t)
     invdx2 = p.invdx2
     N = length(u)
 
-    @inbounds begin
-        du[1] = (K[2] * u[2] - K[1] * u[1]) * invdx2
+    du[1] = (K[2] * u[2] - K[1] * u[1]) * invdx2
 
-        for i in 2:(N - 1)
-            du[i] = (K[i - 1] * u[i - 1] + K[i + 1] * u[i + 1] - 2 * K[i] * u[i]) * invdx2
-        end
-
-        du[N] = (K[N - 1] * u[N - 1] - K[N] * u[N]) * invdx2
+    for i in 2:(N - 1)
+        du[i] = (K[i - 1] * u[i - 1] + K[i + 1] * u[i + 1] - 2 * K[i] * u[i]) * invdx2
     end
+
+    du[N] = (K[N - 1] * u[N - 1] - K[N] * u[N]) * invdx2
+
     return nothing
 end
 
@@ -736,7 +735,7 @@ function P_diffusion!(P::Tridiagonal, u, p, t)
     fill!(P.d, zero(eltype(P)))
     fill!(P.du, zero(eltype(P)))
 
-    @inbounds for i in 1:(N - 1)
+    for i in 1:(N - 1)
         P.du[i] = K[i + 1] * u[i + 1] * invdx2
         P.dl[i] = K[i] * u[i] * invdx2
     end
