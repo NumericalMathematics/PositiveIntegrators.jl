@@ -80,8 +80,10 @@ dts = 0.5 .^ (5:10)
 # select 2nd order schemes
 algs2a = [MPRK22(0.5); MPRK22(2.0 / 3.0); MPRK22(1.0)]
 labels2a = ["MPRK22(0.5)"; "MPRK22(2.0/3.0)"; "MPRK22(1.0)"]
-algs2b = [MPRKO22(1.0, 0.75); SSPMPRK22(0.5, 1.0); MPDeC(2); MPLM22()]
-labels2b = ["MPRKO22(1.0, 0.75)"; "SSPMPRK22(0.5, 1.0)"; "MPDeC(2)"; "MPLM22()"]
+algs2b = [MPRKO22(1.0, 0.75); SSPMPRK22(0.5, 1.0)]
+labels2b = ["MPRKO22(1.0, 0.75)"; "SSPMPRK22(0.5, 1.0)"]
+algs2c = [MPDeC(2); MPLM22()]
+labels2c = ["MPDeC(2)"; "MPLM22()"]
 
 # select 3rd order schemes
 algs3a = [MPRK43I(1.0, 0.5); MPRK43I(0.5, 0.75)]
@@ -95,6 +97,7 @@ labels3d = ["MPLM33()"; "MPLM43()"]
 
 convergence_table(dts, prob, algs2a, labels2a, test_setup)
 convergence_table(dts, prob, algs2b, labels2b, test_setup)
+convergence_table(dts, prob, algs2c, labels2c, test_setup)
 
 convergence_table(dts, prob, algs3a, labels3a, test_setup)
 convergence_table(dts, prob, algs3b, labels3b, test_setup)
@@ -173,6 +176,7 @@ The following tables demonstrate that the chosen MPRK schemes converge as expect
 ```@example eoc
 convergence_table(dts, prob, algs2a, labels2a, test_setup)    
 convergence_table(dts, prob, algs2b, labels2b, test_setup)
+convergence_table(dts, prob, algs2c, labels2c, test_setup)
 
 convergence_table(dts, prob, algs3a, labels3a, test_setup)
 convergence_table(dts, prob, algs3b, labels3b, test_setup)
@@ -231,6 +235,7 @@ dts_d64 = (Double64(1) / 2) .^ (6:12)
 
 convergence_table(dts, prob, algs2a, labels2a, test_setup)
 convergence_table(dts, prob, algs2b, labels2b, test_setup)
+convergence_table(dts, prob, algs2c, labels2c, test_setup)
 
 convergence_table(dts, prob, algs3a, labels3a, test_setup)
 convergence_table(dts, prob, algs3b, labels3b, test_setup)
