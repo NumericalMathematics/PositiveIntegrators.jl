@@ -15,10 +15,10 @@ using MuladdMacro: @muladd
 
 using Reexport: @reexport
 
-@reexport using SciMLBase: ODEProblem, ODEFunction, init, solve
+@reexport using SciMLBase: ODEProblem, init, solve
 
-using SciMLBase: ODESolution, AbstractODEFunction, NullParameters, FullSpecialize,
-                 isinplace
+using SciMLBase: ODEFunction, ODESolution, AbstractODEFunction, NullParameters,
+                 FullSpecialize, isinplace
 
 # TODO: Check imports and using statements below, reduce if possible
 using OrdinaryDiffEqCore: OrdinaryDiffEqCore, OrdinaryDiffEqAlgorithm
