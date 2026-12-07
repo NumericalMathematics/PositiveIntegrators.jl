@@ -2639,7 +2639,7 @@ end
     # substeps 1 - 4
     v, t, solved = start_MPLM54(P, d, t, dts, uprev, f, p, small_constant, linsolve,
                                 stats; substep_exp)
-    solved || return (uprev, uprev, uprev, uprev, uprev, u), t, solved
+    solved || return (uprev, uprev, uprev, uprev, uprev, uprev), t, solved
 
     uprev4 = uprev
     P4 = P
