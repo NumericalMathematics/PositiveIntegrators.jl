@@ -140,18 +140,20 @@ nothing # hide
 
 ## Numerical experiments
 
-### MPRK Schemes
+### MPRK and MPRKO Schemes
 
-First, we analyze the classic second- and third-order MPRK schemes based on the classical formulation of Runge-Kutta schemes.
+First, we analyze the classic second- and third-order MPRK schemes based on the classical formulation of Runge-Kutta schemes, together with the second-order MPRKO scheme `MPRKO22(1.0, 0.75)`.
 
 ```@example stability
 algs_mprk = [
     MPRK22(0.5), MPRK22(2.0 / 3.0), MPRK22(1.0),
+    MPRKO22(1.0, 0.75),
     MPRK43I(1.0, 0.5), MPRK43I(0.5, 0.75),
     MPRK43II(0.5), MPRK43II(2.0 / 3.0)
 ]
 labels_mprk = [
     "MPRK22(0.5)", "MPRK22(2/3)", "MPRK22(1.0)",
+    "MPRKO22(1.0,0.75)",
     "MPRK43I(1.0,0.5)", "MPRK43I(0.5,0.75)",
     "MPRK43II(0.5)", "MPRK43II(2/3)"
 ]
@@ -162,6 +164,8 @@ plot_stability_grid(mprk_data, labels_mprk, a_grid, dt_grid)
 ```
 
 All schemes show the desired asymptotic behavior within the considered time frame, except for `MPRK22(0.5)` and `MPRK22(2/3)`. For these two schemes, the rate of convergence toward the steady state drops significantly for large step sizes and high stiffness, preventing them from reaching the steady-state before $T=10^4$.
+
+Note that the test problem is autonomous. Therefore, `MPRKO22(1.0, 0.75)` is equal to `MPRK22(1.0)` and both schemes show identical results.
 
 ---
 

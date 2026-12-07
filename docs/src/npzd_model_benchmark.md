@@ -104,6 +104,7 @@ nothing # hide
 ```
 
 We start with a comparison of different adaptive MPRK schemes.
+Since the problem is autonomous, `MPRKO22(α, β)` coincides with `MPRK22(α)` and is not considered separately.
 
 ```@example NPZD
 # choose methods to compare

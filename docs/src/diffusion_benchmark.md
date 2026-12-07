@@ -85,6 +85,8 @@ nothing # hide
 ```
 
 We start with a comparison of different adaptive MPRK schemes.
+Since the problem is autonomous, `MPRKO22(α, β)` coincides with `MPRK22(α)` and is not considered separately.
+
 ```@example DIFFU
 # choose methods to compare
 algs = [MPRK22(0.5); MPRK22(2.0 / 3.0); MPRK22(1.0); SSPMPRK22(0.5, 1.0);
@@ -277,7 +279,7 @@ plot(wp, labels; title = "Diffusion benchmark", legend = :outerright,
      ylims = (10^-3, 10^1), yticks = 10.0 .^ (-6:1:1), minorticks = 10)
 ```
 
-Besides `MPLM22()` all other MPLM schemes show instablities, see also the discussion of the [numerical stability of Patankar-type Schemes](@ref benchmark-stability). 
+Besides `MPLM22()` all other MPLM schemes show instabilities, see also the discussion of the [numerical stability of Patankar-type Schemes](@ref benchmark-stability). 
 As an example, we plot the numerical solutions computed with `MPLM22()` and `MPLM43()`.
 
 ```@example DIFFU
