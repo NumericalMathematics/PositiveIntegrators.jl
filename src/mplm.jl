@@ -71,9 +71,8 @@ end
     small_constant::T
     tmp::uType
     P::PType
-    P2::PType
+    A::PType # system matrix of the linear system
     D::dType
-    D2::dType
     σ::uType
     linsolve::F
     dt_history::tType
@@ -124,30 +123,27 @@ function alg_cache(alg::MPLM22, u, rate_prototype, ::Type{uEltypeNoUnits},
     small_constant = alg.small_constant_function(T)
     tmp = zero(u)
     P = p_prototype(u, f)
-    # We use P2 to store the last evaluation of the PDS
-    # as well as to store the system matrix of the linear system
-    P2 = p_prototype(u, f)
+    A = p_prototype(u, f)
     σ = zero(u)
 
     if f isa ConservativePDSFunction
-        linprob = LinearProblem(P2, _vec(tmp))
+        linprob = LinearProblem(A, _vec(tmp))
         linsolve = init(linprob, linsolve_algorithm(alg.linsolve, linprob.A),
                         alias = LinearSolve.LinearAliasSpecifier(; alias_A = true,
                                                                  alias_b = true),
                         assumptions = LinearSolve.OperatorAssumptions(true))
 
-        MPLM22Cache(uprev2, step, small_constant, tmp, P, P2, nothing, nothing, σ,
+        MPLM22Cache(uprev2, step, small_constant, tmp, P, A, nothing, σ,
                     linsolve, dt)
     elseif f isa PDSFunction
-        linprob = LinearProblem(P2, _vec(tmp))
+        linprob = LinearProblem(A, _vec(tmp))
         linsolve = init(linprob, linsolve_algorithm(alg.linsolve, linprob.A),
                         alias = LinearSolve.LinearAliasSpecifier(; alias_A = true,
                                                                  alias_b = true),
                         assumptions = LinearSolve.OperatorAssumptions(true))
 
-        MPLM22Cache(uprev2, step, small_constant, tmp, P, P2,
+        MPLM22Cache(uprev2, step, small_constant, tmp, P, A,
                     similar(u), # D
-                    similar(u), # D2
                     σ,
                     linsolve, dt)
     else
@@ -1493,7 +1489,7 @@ end
     return u, solved
 end
 
-@muladd function perform_step_MPLM22!(u, P, P2, d, d2, dt, uprev, uprev2, σ, linsolve,
+@muladd function perform_step_MPLM22!(u, P, d, dt, uprev, uprev2, σ, linsolve,
                                       stats, small_constant)
     # First σ approximation
     solved = sigma_approx_1!(σ, uprev, P, d, dt, linsolve, stats, small_constant)
@@ -1545,7 +1541,7 @@ end
 
 @muladd function perform_step!(integrator, cache::MPLM22Cache, repeat_step = false)
     (; alg, t, dt, u, uprev, f, p) = integrator
-    (; uprev2, small_constant, P, P2, D, D2, σ, linsolve) = cache
+    (; uprev2, small_constant, P, D, σ, linsolve) = cache
 
     restart_if_needed!(cache, integrator, dt)
 
@@ -1570,7 +1566,7 @@ end
         evaluate_pds!(P, D, f, uprev, p, t)
         integrator.stats.nf += 1
 
-        solved = perform_step_MPLM22!(u, P, P2, D, D2, dt, uprev, uprev2, σ,
+        solved = perform_step_MPLM22!(u, P, D, dt, uprev, uprev2, σ,
                                       linsolve, integrator.stats, small_constant)
 
         solved || return reject_step!(integrator)
@@ -1624,7 +1620,7 @@ end
     return (v, u), t, solved
 end
 
-@muladd function start_MPLM33!(tmp, v, vprev, vprev2, P, P2, d, d2, t, dt, σ, f, p,
+@muladd function start_MPLM33!(tmp, v, vprev, vprev2, P, d, t, dt, σ, f, p,
                                small_constant, linsolve, stats; substep_exp = 2)
     substeps = 2^substep_exp
     dts = dt / substeps
@@ -1642,7 +1638,7 @@ end
         evaluate_pds!(P, d, f, vprev, p, t)
         stats.nf += 1
 
-        solved = perform_step_MPLM22!(v, P, P2, d, d2, dts, vprev, vprev2, σ,
+        solved = perform_step_MPLM22!(v, P, d, dts, vprev, vprev2, σ,
                                       linsolve, stats, small_constant)
         solved || return t, solved
 
@@ -1658,7 +1654,7 @@ end
         evaluate_pds!(P, d, f, vprev, p, t)
         stats.nf += 1
 
-        solved = perform_step_MPLM22!(v, P, P2, d, d2, dts, vprev, vprev2, σ,
+        solved = perform_step_MPLM22!(v, P, d, dts, vprev, vprev2, σ,
                                       linsolve, stats, small_constant)
         solved || return t, solved
 
@@ -1804,7 +1800,7 @@ end
 
         # compute initial values 
         # we use u for the value of u needed in step 1 and v for the value needed in step 2.
-        _, solved = start_MPLM33!(u, v, vprev, vprev2, P, P2, d, d2, t, dt, σ, f, p,
+        _, solved = start_MPLM33!(u, v, vprev, vprev2, P, d, t, dt, σ, f, p,
                                   small_constant,
                                   linsolve, integrator.stats;
                                   substep_exp = alg.substep_level + 1)
@@ -1958,7 +1954,7 @@ end
 
     ### first macro step ###############################################################
     # substep 1 - 2
-    t, solved = start_MPLM33!(tmp, v, vprev, vprev2, P, P2, d, d2, t, dts, σ, f, p,
+    t, solved = start_MPLM33!(tmp, v, vprev, vprev2, P, d, t, dts, σ, f, p,
                               small_constant, linsolve, stats; substep_exp)
     solved || return t, solved
 
