@@ -170,7 +170,8 @@ end
             MPRK43I(0.5, 0.75), MPRK43II(0.5), MPRK43II(2.0 / 3.0),
             SSPMPRK22(0.5, 1.0),
             MPRK22(1), MPRKO22(1, 1 // 2), MPRK43I(1, 1 // 2), MPRK43II(1 // 2),
-            SSPMPRK22(1 // 2, 1))
+            SSPMPRK22(1 // 2, 1),
+            MPLM33(), MPLM43(), MPLM54(), MPLM75(), MPLM106())
     @testset "$i" for (i, alg) in enumerate(algs)
         for T in (Float32, Float64, BigFloat)
             @test eltype(PositiveIntegrators.get_constant_parameters(alg, T)) == T
@@ -269,7 +270,8 @@ end
             MPRK43I(1.0f0, 0.5f0),
             MPRK43I(0.5f0, 0.75f0), MPRK43II(0.5f0), MPRK43II(2.0f0 / 3.0f0),
             SSPMPRK22(0.5f0, 1.0f0), SSPMPRK43(), MPDeC(2),
-            MPDeC(2, nodes = :lagrange))
+            MPDeC(2, nodes = :lagrange),
+            MPLM22(), MPLM33(), MPLM43(), MPLM54(), MPLM75(), MPLM106())
     @testset "$(nameof(typeof(alg)))" for alg in algs
         sol = solve(prob, alg; dt = 0.1f0, save_everystep = false)
         @test sol.t isa Vector{Float32}
@@ -467,13 +469,15 @@ end
 # ReturnCode.ConvergenceFailure, an adaptive solve retries with a smaller dt.
 # For the linear model problems, the system matrices have an off-diagonal entry
 # larger than 0.25 times the diagonal entry of its column for dt = 1 and only
-# smaller ones for dt = 0.01.
+# smaller ones for dt = 0.005.
 @testitem "Failed linear solves" setup=[Imports, TestHelpers] begin
     linsolve = ThresholdLinsolve(0.25)
     algs = [MPE(; linsolve), MPRK22(1.0; linsolve), MPRK22(0.5; linsolve),
         MPRKO22(1.0, 0.75; linsolve), MPRK43I(1.0, 0.5; linsolve),
         MPRK43II(0.5; linsolve), SSPMPRK22(0.5, 1.0; linsolve),
-        SSPMPRK43(; linsolve), MPDeC(3; linsolve)]
+        SSPMPRK43(; linsolve), MPDeC(3; linsolve),
+        MPLM22(; linsolve), MPLM33(; linsolve), MPLM43(; linsolve),
+        MPLM54(; linsolve), MPLM75(; linsolve), MPLM106(; linsolve)]
     probs = [prob_pds_linmod, prob_pds_linmod_inplace,
         prob_pds_linmod_nonconservative, prob_pds_linmod_nonconservative_inplace]
     increase_dt = SciMLBase.DiscreteCallback((u, t, integrator) -> t >= 0.5,
@@ -487,15 +491,15 @@ end
             @test sol.t == [first(prob.tspan)]
             @test sol.stats.nreject == 1
 
-            sol = solve(prob, alg; dt = 0.01, adaptive = false)
+            sol = solve(prob, alg; dt = 0.005, adaptive = false)
             @test SciMLBase.successful_retcode(sol)
             @test sol.t[end] == last(prob.tspan)
 
             # A failure after accepted steps keeps the last accepted value
             # as the final value, also if it is saved only at the end.
-            sol_all = solve(prob, alg; dt = 0.01, adaptive = false,
+            sol_all = solve(prob, alg; dt = 0.005, adaptive = false,
                             callback = increase_dt)
-            sol_end = solve(prob, alg; dt = 0.01, adaptive = false,
+            sol_end = solve(prob, alg; dt = 0.005, adaptive = false,
                             callback = increase_dt, save_everystep = false)
             @test sol_end.retcode == SciMLBase.ReturnCode.ConvergenceFailure
             @test sol_end.t[end] == sol_all.t[end] > 0.5
@@ -545,7 +549,8 @@ end
                ConservativePDSProblem(P_zero!, u0, tspan; p_prototype = prototype)))
     end
     algs = [MPE(), MPRK22(0.5), MPRK22(1.0), MPRKO22(1.0, 0.75), MPRK43I(1.0, 0.5),
-        MPRK43II(0.5), SSPMPRK22(0.5, 1.0), SSPMPRK43()]
+        MPRK43II(0.5), SSPMPRK22(0.5, 1.0), SSPMPRK43(),
+        MPLM22(), MPLM33(), MPLM43(), MPLM54(), MPLM75(), MPLM106()]
     for K in 2:10, nodes in (:gausslobatto, :lagrange)
         push!(algs, MPDeC(K; nodes))
     end
@@ -1407,8 +1412,11 @@ end
             @test sol.stats.nreject == 1
         end
     end
-    # MPE evaluates the production terms only at the beginning of the step.
-    @testset "$alg" for (alg, t_end) in ((MPE(), 0.1), (SSPMPRK43(), 0.0))
+    # MPE evaluates the production terms only at the beginning of the step. The MPLM
+    # schemes evaluate them at t > 0 in the starting procedure of the first step.
+    @testset "$alg" for (alg, t_end) in ((MPE(), 0.1), (SSPMPRK43(), 0.0),
+                                         (MPLM22(), 0.0), (MPLM33(), 0.0), (MPLM43(), 0.0),
+                                         (MPLM54(), 0.0), (MPLM75(), 0.0), (MPLM106(), 0.0))
         @testset "$i" for (i, prob) in enumerate(probs)
             sol = solve(prob, alg; dt = 0.1)
             @test sol.retcode == SciMLBase.ReturnCode.ConvergenceFailure
@@ -1470,7 +1478,9 @@ end
         return (MPE(; linsolve), MPRK22(0.5; linsolve), MPRK22(1.0; linsolve),
                 MPRKO22(1.0, 0.75; linsolve), MPRK43I(1.0, 0.5; linsolve),
                 MPRK43II(0.5; linsolve), SSPMPRK22(0.5, 1.0; linsolve),
-                SSPMPRK43(; linsolve), MPDeC(3; linsolve))
+                SSPMPRK43(; linsolve), MPDeC(3; linsolve),
+                MPLM22(; linsolve), MPLM33(; linsolve), MPLM43(; linsolve),
+                MPLM54(; linsolve), MPLM75(; linsolve), MPLM106(; linsolve))
     end
     @testset "nsolve $i" for (i, prob) in enumerate((probs[1:4]..., prob_pds_linmod,
                                                      prob_pds_linmod_inplace))
@@ -1481,6 +1491,34 @@ end
             @test sol.stats.nsolve == linsolve.count
             finite_problem && @test linsolve.count > 0
         end
+    end
+
+    # The MPLM schemes stop after a failure of any linear solve in the starting procedure
+    # or in the multistep phase, and the accepted values are those without the failure.
+    @testset "Failure of each solve, $MPLM, $i" for MPLM in (MPLM22, MPLM33, MPLM43, MPLM54,
+                                                             MPLM75, MPLM106),
+                                                    (i, prob) in enumerate((prob_pds_linmod_nonconservative,
+                                                                            prob_pds_linmod_nonconservative_inplace))
+
+        k_fail = Ref(0)
+        fail(k, u) = k == k_fail[] ? fill!(u, NaN) : u
+        function run()
+            linsolve = CountingLinsolve(fail)
+            solve(prob, MPLM(; linsolve); dt = (last(prob.tspan) - first(prob.tspan)) / 12,
+                  adaptive = false, verbose)
+        end
+        sol_ref = run()
+        @test SciMLBase.successful_retcode(sol_ref)
+        ok = map(1:(sol_ref.stats.nsolve)) do k
+            k_fail[] = k
+            sol = run()
+            n = length(sol.t)
+            sol.retcode == SciMLBase.ReturnCode.ConvergenceFailure &&
+                sol.stats.nreject == 1 && sol.stats.nsolve == k &&
+                n < length(sol_ref.t) && sol.t == sol_ref.t[1:n] &&
+                sol.u == sol_ref.u[1:n]
+        end
+        @test all(ok)
     end
 
     # Non-finite scaled error components give an infinite error estimate, which
@@ -2116,14 +2154,15 @@ end
                                   [0.4, 0.5, 0.6]))
     u0 = [1.0, 1.5, 2.0, 2.5]
     tspan = (0.0, 1.0)
-    dt = 0.25
+    dt = 0.0625 # reaches the multistep phase of all MPLM schemes
 
     algs = [MPE(),
         MPRK22(0.5), MPRK22(1.0), MPRKO22(1.0, 0.75),
         MPRK43I(1.0, 0.5), MPRK43I(0.5, 0.75),
         MPRK43II(2.0 / 3.0), MPRK43II(0.5),
         SSPMPRK22(0.5, 1.0), SSPMPRK43(),
-        MPDeC(3), MPDeC(3; nodes = :lagrange)]
+        MPDeC(3), MPDeC(3; nodes = :lagrange),
+        MPLM22(), MPLM33(), MPLM43(), MPLM54(), MPLM75(), MPLM106()]
 
     @testset "$alg" for alg in algs
         for prod! in (prod_c!, prod_nc!)
@@ -2634,7 +2673,7 @@ end
 
     dts = 0.5 .^ (5:10)
 
-    algs = []
+    algs = Any[MPLM54(), MPLM75(), MPLM106()]
     for K in 4:10
         push!(algs, MPDeC(K))
         push!(algs, MPDeC(K, nodes = :lagrange))
