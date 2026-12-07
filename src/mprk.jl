@@ -71,6 +71,9 @@ end
 function initialize!(integrator, cache::MPEConstantCache)
 end
 
+# One step of MPE for given production terms P and destruction terms d. These functions are
+# also used in the starting procedures of the MPLM schemes. The in-place version does not
+# modify P unless P is `linsolve.A`, as in `MPECache`.
 @muladd function perform_step_MPE(P, d, dt, uprev, small_constant, linsolve, stats)
     # avoid division by zero due to zero Patankar weights
     σ = add_small_constant(uprev, small_constant)
@@ -94,15 +97,12 @@ end
     (; alg, t, dt, uprev, f, p) = integrator
     (; small_constant) = cache
 
+    # evaluate production matrix and destruction vector
     P, d = evaluate_pds(f, uprev, p, t)
     integrator.stats.nf += 1
 
-    # avoid division by zero due to zero Patankar weights
-    σ = add_small_constant(uprev, small_constant)
-
-    #TODO use perform_step_MPE here
-    u, solved = basic_patankar_step(uprev, P, σ, dt, alg.linsolve, integrator.stats, d)
-    #TODO integrator.stats.nsolve += 1?
+    u, solved = perform_step_MPE(P, d, dt, uprev, small_constant, alg.linsolve,
+                                 integrator.stats)
     solved || return reject_step!(integrator)
 
     integrator.u = u
@@ -173,11 +173,8 @@ end
     evaluate_pds!(P, D, f, uprev, p, t)
     integrator.stats.nf += 1
 
-    #TODO use perform_step_MPE! here to avoid code duplication
-    # avoid division by zero due to zero Patankar weights
-    @.. broadcast=false σ=uprev + small_constant
-
-    solved = basic_patankar_step!(u, uprev, P, D, σ, dt, linsolve, integrator.stats)
+    solved = perform_step_MPE!(u, P, D, dt, uprev, σ, small_constant, linsolve,
+                               integrator.stats)
     solved || return reject_step!(integrator)
 end
 

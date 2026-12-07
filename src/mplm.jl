@@ -1269,7 +1269,8 @@ end
 # history of a multistep method. `basic_patankar_step!` must not be called with such a P,
 # since it overwrites P and sets `linsolve.A = P`, i.e., later steps that use `linsolve.A`
 # as storage would overwrite P, too.
-# P must not alias `linsolve.A`; u may alias v or σ but not `linsolve.b`.
+# If P is `linsolve.A`, as in `MPECache`, P is overwritten by the system matrix.
+# u may alias v or σ but not `linsolve.b`.
 # As in `basic_patankar_step!`, the linear solves are counted in `stats.nsolve`.
 @inline function basic_patankar_step_keep_P!(u, v, P, d, σ, dt, linsolve, stats)
     A = linsolve.A
