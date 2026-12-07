@@ -135,7 +135,7 @@ labels1 = ["MPRK22(1.0)"; "MPRK43I(1.0,0.5)"; "MPDeC(10)"]
 
 # select methods from OrdinaryDiffEq
 algs2 = [TRBDF2(); Kvaerno3(); KenCarp3(); Rodas3(); ROS2(); ROS3(); Rosenbrock23()]
-labels2 = ["TRBDF2"; "Kvearno3"; "KenCarp3"; "Rodas3"; "ROS2"; "ROS3"; "Rosenbrock23"]
+labels2 = ["TRBDF2"; "Kvaerno3"; "KenCarp3"; "Rodas3"; "ROS2"; "ROS3"; "Rosenbrock23"]
 
 # compute work-precision data
 wp = work_precision_adaptive(prob, algs1, labels1, abstols, reltols, alg_ref;

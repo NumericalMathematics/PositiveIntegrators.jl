@@ -204,7 +204,7 @@ labels1 = ["MPRKO22(1.0, 0.75, sc=1e-6)"; "MPRK43I(0.5, 0.75, sc=1e-6)"]
 
 # select OrdinaryDiffEq methods
 algs2 = [TRBDF2(); Kvaerno3(); KenCarp3(); Rodas3(); ROS2(); ROS3(); Rosenbrock23()]
-labels2 = ["TRBDF2"; "Kvearno3"; "KenCarp3"; "Rodas3"; "ROS2"; "ROS3"; "Rosenbrock23"]
+labels2 = ["TRBDF2"; "Kvaerno3"; "KenCarp3"; "Rodas3"; "ROS2"; "ROS3"; "Rosenbrock23"]
 
 # compute work-precision data
 wp = work_precision_adaptive(prob, algs1, labels1, abstols, reltols, alg_ref; compute_error)
@@ -310,7 +310,7 @@ For the chosen time step sizes none of the above used standard schemes provides 
 # select reference MPRK methods
 algs = [MPRKO22(1.0, 0.75); MPRK43II(0.5); MPDeC(10); TRBDF2(); Kvaerno3(); KenCarp3(); Rodas3(); ROS2(); ROS3(); Rosenbrock23();
          Rodas5P(); Rodas4P()]
-labels = ["MPRKO22(1.0, 0.75)"; "MPRK43II(0.5)"; "MPDeC(10)"; "TRBDF2"; "Kvearno3"; "KenCarp3"; "Rodas3"; "ROS2"; "ROS3"; "Rosenbrock23";
+labels = ["MPRKO22(1.0, 0.75)"; "MPRK43II(0.5)"; "MPDeC(10)"; "TRBDF2"; "Kvaerno3"; "KenCarp3"; "Rodas3"; "ROS2"; "ROS3"; "Rosenbrock23";
           "Rodas5P"; "Rodas4P"]
 
 # compute work-precision data

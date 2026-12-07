@@ -148,7 +148,7 @@ labels1 = ["MPRK22(1.0)"; "MPRK43I(1.0,0.5)"]
 # select methods from OrdinaryDiffEq
 algs2 = [Midpoint(); Heun(); Ralston(); TRBDF2(); SDIRK2(); Kvaerno3(); KenCarp3(); Rodas3();
          ROS2(); ROS3(); Rosenbrock23()]
-labels2 = ["Midpoint"; "Heun"; "Ralston"; "TRBDF2"; "SDIRK2"; "Kvearno3"; "KenCarp3"; "Rodas3";
+labels2 = ["Midpoint"; "Heun"; "Ralston"; "TRBDF2"; "SDIRK2"; "Kvaerno3"; "KenCarp3"; "Rodas3";
           "ROS2"; "ROS3"; "Rosenbrock23"]
 
 # compute work-precision data
