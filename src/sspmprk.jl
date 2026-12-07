@@ -668,7 +668,8 @@ end
         add_diagonal!(tmp, P2, dt * η6)
     end
 
-    # Same as σ = M \ tmp with the Patankar matrix M built in place of P3
+    # Same as σ = finite_denominator.(σ) .* (M \ tmp) with the Patankar matrix M built in
+    # place of P3; the output may alias the denominators σ (see `patankar_solve!`)
     solved = build_and_solve!(σ, P3, σ, dt, D3, linsolve, integrator.stats)
     solved || return reject_step!(integrator)
 

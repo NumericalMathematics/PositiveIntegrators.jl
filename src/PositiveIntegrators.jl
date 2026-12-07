@@ -83,6 +83,13 @@ function get_numsteps_SanduProjection end
 # production-destruction systems
 include("proddest.jl")
 
+# building blocks shared by all schemes
+include("mprk_common.jl")
+
+# assembly and solution of the linear systems of Patankar steps
+include("patankar_solve.jl")
+include("patankar_matrix.jl")
+
 # modified Patankar-Runge-Kutta (MPRK) methods
 include("mprk.jl")
 
