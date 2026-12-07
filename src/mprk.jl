@@ -71,20 +71,21 @@ end
 function initialize!(integrator, cache::MPEConstantCache)
 end
 
-@muladd function perform_step_MPE(P, d, dt, uprev, small_constant, linsolve)
+@muladd function perform_step_MPE(P, d, dt, uprev, small_constant, linsolve, stats)
     # avoid division by zero due to zero Patankar weights
     σ = add_small_constant(uprev, small_constant)
 
-    u, solved = basic_patankar_step(uprev, P, σ, dt, linsolve, nothing, d)
+    u, solved = basic_patankar_step(uprev, P, σ, dt, linsolve, stats, d)
 
     return u, solved
 end
 
-@muladd function perform_step_MPE!(u, P, d, dt, uprev, σ, small_constant, linsolve)
+@muladd function perform_step_MPE!(u, P, d, dt, uprev, σ, small_constant, linsolve,
+                                   stats)
     # avoid division by zero due to zero Patankar weights
     @.. broadcast=false σ=uprev + small_constant
 
-    solved = basic_patankar_step_keep_P!(u, uprev, P, d, σ, dt, linsolve, nothing)
+    solved = basic_patankar_step_keep_P!(u, uprev, P, d, σ, dt, linsolve, stats)
 
     return solved
 end

@@ -258,6 +258,8 @@ function alg_cache(alg::MPLM33, u, rate_prototype, ::Type{uEltypeNoUnits},
     end
     αβ = get_constant_parameters(alg, uEltypeNoUnits)
 
+    # This evaluation only determines the types of P and d. Therefore, it is not counted
+    # in `stats.nf`.
     P, d = evaluate_pds(f, u, p, t)
 
     MPLM33oopCache(u, u, P, P, d, d, αβ, 1, alg.small_constant_function(uEltypeNoUnits), dt)
@@ -465,6 +467,8 @@ function alg_cache(alg::MPLM43, u, rate_prototype, ::Type{uEltypeNoUnits},
         throw(ArgumentError("MPLM43 can only be applied to production-destruction systems"))
     end
 
+    # This evaluation only determines the types of P and d. Therefore, it is not counted
+    # in `stats.nf`.
     P, d = evaluate_pds(f, u, p, t)
 
     αβ = get_constant_parameters(alg, uEltypeNoUnits)
@@ -666,6 +670,8 @@ function alg_cache(alg::MPLM54, u, rate_prototype, ::Type{uEltypeNoUnits},
         throw(ArgumentError("MPLM54 can only be applied to production-destruction systems"))
     end
 
+    # This evaluation only determines the types of P and d. Therefore, it is not counted
+    # in `stats.nf`.
     P, d = evaluate_pds(f, u, p, t)
 
     αβ = get_constant_parameters(alg, uEltypeNoUnits)
@@ -888,6 +894,8 @@ function alg_cache(alg::MPLM75, u, rate_prototype, ::Type{uEltypeNoUnits},
         throw(ArgumentError("MPLM75 can only be applied to production-destruction systems"))
     end
 
+    # This evaluation only determines the types of P and d. Therefore, it is not counted
+    # in `stats.nf`.
     P, d = evaluate_pds(f, u, p, t)
 
     αβ = get_constant_parameters(alg, uEltypeNoUnits)
@@ -1139,6 +1147,8 @@ function alg_cache(alg::MPLM106, u, rate_prototype, ::Type{uEltypeNoUnits},
         throw(ArgumentError("MPLM106 can only be applied to production-destruction systems"))
     end
 
+    # This evaluation only determines the types of P and d. Therefore, it is not counted
+    # in `stats.nf`.
     P, d = evaluate_pds(f, u, p, t)
 
     αβ = get_constant_parameters(alg, uEltypeNoUnits)
@@ -1222,15 +1232,9 @@ function alg_cache(alg::MPLM106, u, rate_prototype, ::Type{uEltypeNoUnits},
 end
 
 function initialize!(integrator,
-                     cache::Union{MPLM33oopCache, MPLM43oopCache,
-                                  MPLM54oopCache, MPLM75oopCache, MPLM106oopCache})
-    cache.step = 1
-    cache.dt_history = integrator.dt
-    # increment number of function evaluations to include one evaluation in alg_cache
-    integrator.stats.nf += 1
-end
-
-function initialize!(integrator, cache::Union{MPLM22oopCache, MPLMMutableCache})
+                     cache::Union{MPLM22oopCache, MPLM33oopCache, MPLM43oopCache,
+                                  MPLM54oopCache, MPLM75oopCache, MPLM106oopCache,
+                                  MPLMMutableCache})
     cache.step = 1
     cache.dt_history = integrator.dt
 end
@@ -1266,9 +1270,7 @@ end
 # since it overwrites P and sets `linsolve.A = P`, i.e., later steps that use `linsolve.A`
 # as storage would overwrite P, too.
 # P must not alias `linsolve.A`; u may alias v or σ but not `linsolve.b`.
-#
-# The MPLM schemes count the linear solves themselves and pass `nothing` as `stats` to all
-# Patankar steps. Otherwise, the solves would be counted twice.
+# As in `basic_patankar_step!`, the linear solves are counted in `stats.nsolve`.
 @inline function basic_patankar_step_keep_P!(u, v, P, d, σ, dt, linsolve, stats)
     A = linsolve.A
     b = linsolve.b
@@ -1282,19 +1284,19 @@ end
 ########################################################################################
 ### sigma approximations ###############################################################
 ########################################################################################
-@inline function sigma_approx_1(uprev, P, d, dt, linsolve, small_constant)
+@inline function sigma_approx_1(uprev, P, d, dt, linsolve, stats, small_constant)
     σ = add_small_constant(uprev, small_constant)
-    σ, solved = basic_patankar_step(uprev, P, σ, dt, linsolve, nothing, d)
+    σ, solved = basic_patankar_step(uprev, P, σ, dt, linsolve, stats, d)
     return σ, solved
 end
 
-@inline function sigma_approx_2(σ, uprevprev, P, d, dt, linsolve, small_constant)
+@inline function sigma_approx_2(σ, uprevprev, P, d, dt, linsolve, stats, small_constant)
     σ = add_small_constant(σ, small_constant)
-    σ, solved = basic_patankar_step(uprevprev, P, σ, 2 * dt, linsolve, nothing, d)
+    σ, solved = basic_patankar_step(uprevprev, P, σ, 2 * dt, linsolve, stats, d)
     return σ, solved
 end
 
-@inline function sigma_approx_3(σ, uprev, uprev3, P_tup, d_tup, dt, linsolve,
+@inline function sigma_approx_3(σ, uprev, uprev3, P_tup, d_tup, dt, linsolve, stats,
                                 small_constant)
     T = eltype(σ)
     c1, c2, c3, c4, c5 = T(35) / 18, T(1) / 3, T(2) / 9, T(1) / 4, T(3) / 4
@@ -1304,11 +1306,12 @@ end
     σ = add_small_constant(σ, small_constant)
     Ptmp, dtmp = lincomb(c1, P, d, c2, P2, d2, c3, P4, d4)
     v = c4 * uprev + c5 * uprev3
-    σ, solved = basic_patankar_step(v, Ptmp, σ, dt, linsolve, nothing, dtmp)
+    σ, solved = basic_patankar_step(v, Ptmp, σ, dt, linsolve, stats, dtmp)
     return σ, solved
 end
 
-@inline function sigma_approx_4(σ, uprev5, P_tup, d_tup, dt, linsolve, small_constant)
+@inline function sigma_approx_4(σ, uprev5, P_tup, d_tup, dt, linsolve, stats,
+                                small_constant)
     T = eltype(σ)
     c1, c2, c3, c4 = T(225) / 96, T(50) / 96, T(200) / 96, T(5) / 96
 
@@ -1316,11 +1319,12 @@ end
     d, _, d3, d4, d5 = d_tup
     σ = add_small_constant(σ, small_constant)
     Ptmp, dtmp = lincomb(c1, P, d, c2, P3, d3, c3, P4, d4, c4, P5, d5)
-    σ, solved = basic_patankar_step(uprev5, Ptmp, σ, dt, linsolve, nothing, dtmp)
+    σ, solved = basic_patankar_step(uprev5, Ptmp, σ, dt, linsolve, stats, dtmp)
     return σ, solved
 end
 
-@inline function sigma_approx_5(σ, uprev7, P_tup, d_tup, dt, linsolve, small_constant)
+@inline function sigma_approx_5(σ, uprev7, P_tup, d_tup, dt, linsolve, stats,
+                                small_constant)
     T = eltype(σ)
     c1, c2, c3, c4, c5, c6 = T(12) / 5, T(197) / 720, T(701) / 360, T(43) / 30,
                              T(107) / 360,
@@ -1331,23 +1335,23 @@ end
     σ = add_small_constant(σ, small_constant)
     Ptmp, dtmp = lincomb(c1, P, d, c2, P3, d3, c3, P4, d4, c4, P5,
                          d5, c5, P6, d6, c6, P7, d7)
-    σ, solved = basic_patankar_step(uprev7, Ptmp, σ, dt, linsolve, nothing, dtmp)
+    σ, solved = basic_patankar_step(uprev7, Ptmp, σ, dt, linsolve, stats, dtmp)
     return σ, solved
 end
 
-@inline function sigma_approx_1!(σ, uprev, P, d, dt, linsolve, small_constant)
+@inline function sigma_approx_1!(σ, uprev, P, d, dt, linsolve, stats, small_constant)
     @.. broadcast=false σ=uprev + small_constant
-    solved = basic_patankar_step_keep_P!(σ, uprev, P, d, σ, dt, linsolve, nothing)
+    solved = basic_patankar_step_keep_P!(σ, uprev, P, d, σ, dt, linsolve, stats)
     return solved
 end
 
-@inline function sigma_approx_2!(σ, uprev2, P, d, dt, linsolve, small_constant)
+@inline function sigma_approx_2!(σ, uprev2, P, d, dt, linsolve, stats, small_constant)
     @.. broadcast=false σ=σ + small_constant
-    solved = basic_patankar_step_keep_P!(σ, uprev2, P, d, σ, 2 * dt, linsolve, nothing)
+    solved = basic_patankar_step_keep_P!(σ, uprev2, P, d, σ, 2 * dt, linsolve, stats)
     return solved
 end
 
-@inline function sigma_approx_3!(σ, uprev, uprev3, P_tup, d_tup, d_tmp, dt, linsolve,
+@inline function sigma_approx_3!(σ, uprev, uprev3, P_tup, d_tup, d_tmp, dt, linsolve, stats,
                                  small_constant)
     T = eltype(σ)
     c1, c2, c3, c4, c5 = T(35) / 18, T(1) / 3, T(2) / 9, T(1) / 4, T(3) / 4
@@ -1359,11 +1363,11 @@ end
     lincomb!(d_tmp, c1, d, c2, d2, c3, d4)
     @.. broadcast=false linsolve.b=c4 * uprev + c5 * uprev3
     solved = basic_patankar_step!(σ, linsolve.b, linsolve.A, d_tmp, σ, dt, linsolve,
-                                  nothing)
+                                  stats)
     return solved
 end
 
-@inline function sigma_approx_4!(σ, uprev5, P_tup, d_tup, d_tmp, dt, linsolve,
+@inline function sigma_approx_4!(σ, uprev5, P_tup, d_tup, d_tmp, dt, linsolve, stats,
                                  small_constant)
     T = eltype(σ)
     c1, c2, c3, c4 = T(225) / 96, T(50) / 96, T(200) / 96, T(5) / 96
@@ -1373,11 +1377,11 @@ end
     @.. broadcast=false σ=σ + small_constant
     lincomb!(linsolve.A, c1, P, c2, P3, c3, P4, c4, P5)
     lincomb!(d_tmp, c1, d, c2, d3, c3, d4, c4, d5)
-    solved = basic_patankar_step!(σ, uprev5, linsolve.A, d_tmp, σ, dt, linsolve, nothing)
+    solved = basic_patankar_step!(σ, uprev5, linsolve.A, d_tmp, σ, dt, linsolve, stats)
     return solved
 end
 
-@inline function sigma_approx_5!(σ, uprev7, P_tup, d_tup, d_tmp, dt, linsolve,
+@inline function sigma_approx_5!(σ, uprev7, P_tup, d_tup, d_tmp, dt, linsolve, stats,
                                  small_constant)
     T = eltype(σ)
     c1, c2, c3, c4, c5, c6 = T(12) / 5, T(197) / 720, T(701) / 360, T(43) / 30,
@@ -1391,7 +1395,7 @@ end
              P6, c6, P7)
     lincomb!(d_tmp, c1, d, c2, d3, c3, d4, c4, d5, c5, d6,
              c6, d7)
-    solved = basic_patankar_step!(σ, uprev7, linsolve.A, d_tmp, σ, dt, linsolve, nothing)
+    solved = basic_patankar_step!(σ, uprev7, linsolve.A, d_tmp, σ, dt, linsolve, stats)
     return solved
 end
 
@@ -1414,98 +1418,78 @@ function restart_if_needed!(cache, integrator, dt)
 end
 
 #### MPLM22 ##############################################################################
-@muladd function start_MPLM22(P, d, t, dt, uprev, f, p, small_constant, linsolve;
+@muladd function start_MPLM22(P, d, t, dt, uprev, f, p, small_constant, linsolve, stats;
                               substep_exp = 2)
     substeps = 2^substep_exp
     dt = dt / substeps
 
-    nf = 0
-    ns = 0
-
     u = uprev
     @inbounds for _ in 1:(substeps - 1)
-        u, solved = perform_step_MPE(P, d, dt, u, small_constant, linsolve)
-        ns += 1
-        solved || return u, t, nf, ns, solved
+        u, solved = perform_step_MPE(P, d, dt, u, small_constant, linsolve, stats)
+        solved || return u, t, solved
 
         t += dt
 
         P, d = evaluate_pds(f, u, p, t)
-        nf += 1
+        stats.nf += 1
     end
 
-    u, solved = perform_step_MPE(P, d, dt, u, small_constant, linsolve)
-    ns += 1
-    solved || return u, t, nf, ns, solved
+    u, solved = perform_step_MPE(P, d, dt, u, small_constant, linsolve, stats)
+    solved || return u, t, solved
 
     t += dt
 
-    return u, t, nf, ns, solved
+    return u, t, solved
 end
 
-@muladd function start_MPLM22!(u, uprev, P, d, t, dt, σ, f, p, small_constant, linsolve;
-                               substep_exp = 2)
+@muladd function start_MPLM22!(u, uprev, P, d, t, dt, σ, f, p, small_constant, linsolve,
+                               stats; substep_exp = 2)
     substeps = 2^substep_exp
     dt = dt / substeps
 
-    nf = 0
-    ns = 0
-
     u .= uprev
     @inbounds for _ in 1:(substeps - 1)
-        solved = perform_step_MPE!(u, P, d, dt, u, σ, small_constant, linsolve)
-        ns += 1
-        solved || return (t, nf, ns, solved)
+        solved = perform_step_MPE!(u, P, d, dt, u, σ, small_constant, linsolve, stats)
+        solved || return t, solved
 
         t += dt
 
         evaluate_pds!(P, d, f, u, p, t)
-        nf += 1
+        stats.nf += 1
     end
 
-    solved = perform_step_MPE!(u, P, d, dt, u, σ, small_constant, linsolve)
-    ns += 1
-    solved || return (t, nf, ns, solved)
+    solved = perform_step_MPE!(u, P, d, dt, u, σ, small_constant, linsolve, stats)
+    solved || return t, solved
 
     t += dt
 
-    return t, nf, ns, solved
+    return t, solved
 end
 
-@muladd function perform_step_MPLM22(P, d, dt, uprev, uprevprev, linsolve,
+@muladd function perform_step_MPLM22(P, d, dt, uprev, uprevprev, linsolve, stats,
                                      small_constant)
-    ns = 0
-
     # First σ approximation
-    σ, solved = sigma_approx_1(uprev, P, d, dt, linsolve, small_constant)
-    ns += 1
-    solved || return uprev, ns, solved
+    σ, solved = sigma_approx_1(uprev, P, d, dt, linsolve, stats, small_constant)
+    solved || return uprev, solved
 
     # Main step 
     σ = add_small_constant(σ, small_constant)
-    u, solved = basic_patankar_step(uprevprev, P, σ, 2 * dt, linsolve, nothing, d)
-    ns += 1
-    solved || return u, ns, solved
+    u, solved = basic_patankar_step(uprevprev, P, σ, 2 * dt, linsolve, stats, d)
 
-    return u, ns, solved
+    return u, solved
 end
 
 @muladd function perform_step_MPLM22!(u, P, P2, d, d2, dt, uprev, uprevprev, σ, linsolve,
-                                      small_constant)
-    ns = 0
-
+                                      stats, small_constant)
     # First σ approximation
-    solved = sigma_approx_1!(σ, uprev, P, d, dt, linsolve, small_constant)
-    ns += 1
-    solved || return ns, solved
+    solved = sigma_approx_1!(σ, uprev, P, d, dt, linsolve, stats, small_constant)
+    solved || return solved
 
     # Main step 
     @.. broadcast=false σ=σ + small_constant
-    solved = basic_patankar_step_keep_P!(u, uprevprev, P, d, σ, 2 * dt, linsolve, nothing)
-    ns += 1
-    solved || return ns, solved
+    solved = basic_patankar_step_keep_P!(u, uprevprev, P, d, σ, 2 * dt, linsolve, stats)
 
-    return ns, solved
+    return solved
 end
 
 @muladd function perform_step!(integrator, cache::MPLM22oopCache, repeat_step = false)
@@ -1523,11 +1507,9 @@ end
         integrator.stats.nf += 1
 
         # compute initial values
-        u, _, nf, ns, solved = start_MPLM22(P, d, t, dt, uprev, f, p, small_constant,
-                                            alg.linsolve;
-                                            substep_exp = alg.substep_level + 1)
-        integrator.stats.nf += nf
-        integrator.stats.nsolve += ns
+        u, _, solved = start_MPLM22(P, d, t, dt, uprev, f, p, small_constant,
+                                    alg.linsolve, integrator.stats;
+                                    substep_exp = alg.substep_level + 1)
         solved || return reject_step!(integrator)
     else
         # increase step counter
@@ -1537,9 +1519,8 @@ end
         P, d = evaluate_pds(f, uprev, p, t)
         integrator.stats.nf += 1
 
-        u, ns, solved = perform_step_MPLM22(P, d, dt, uprev, uprevprev, alg.linsolve,
-                                            small_constant)
-        integrator.stats.nsolve += ns
+        u, solved = perform_step_MPLM22(P, d, dt, uprev, uprevprev, alg.linsolve,
+                                        integrator.stats, small_constant)
         solved || return reject_step!(integrator)
     end
 
@@ -1563,11 +1544,9 @@ end
         integrator.stats.nf += 1
 
         # compute initial values
-        t, nf, ns, solved = start_MPLM22!(u, uprev, P, D, t, dt, σ, f, p, small_constant,
-                                          linsolve;
-                                          substep_exp = alg.substep_level + 1)
-        integrator.stats.nf += nf
-        integrator.stats.nsolve += ns
+        t, solved = start_MPLM22!(u, uprev, P, D, t, dt, σ, f, p, small_constant,
+                                  linsolve, integrator.stats;
+                                  substep_exp = alg.substep_level + 1)
         solved || return reject_step!(integrator)
     else
         # increase step counter
@@ -1577,11 +1556,9 @@ end
         evaluate_pds!(P, D, f, uprev, p, t)
         integrator.stats.nf += 1
 
-        ns, solved = perform_step_MPLM22!(u, P, P2, D, D2, dt, uprev, uprevprev, σ,
-                                          linsolve,
-                                          small_constant)
+        solved = perform_step_MPLM22!(u, P, P2, D, D2, dt, uprev, uprevprev, σ,
+                                      linsolve, integrator.stats, small_constant)
 
-        integrator.stats.nsolve += ns
         solved || return reject_step!(integrator)
     end
 
@@ -1589,28 +1566,27 @@ end
 end
 
 #### MPLM33 ############################################################################
-@muladd function start_MPLM33(P, d, t, dt, uprev, f, p, small_constant, linsolve;
-                              substep_exp = 2)
+@muladd function start_MPLM33(P, d, t, dt, uprev, f, p, small_constant, linsolve,
+                              stats; substep_exp = 2)
     substeps = 2^substep_exp
     dts = dt / substeps
 
     ### first macro step ###############################################################
     # substep 1
-    u, t, nf, ns, solved = start_MPLM22(P, d, t, dts, uprev, f, p, small_constant, linsolve;
-                                        substep_exp)
-    solved || return (u, u), t, nf, ns, solved
+    u, t, solved = start_MPLM22(P, d, t, dts, uprev, f, p, small_constant, linsolve,
+                                stats; substep_exp)
+    solved || return (u, u), t, solved
 
     # substeps 2 - substeps                                    
     for _ in 1:(substeps - 1)
         uprevprev, uprev = uprev, u
 
         P, d = evaluate_pds(f, uprev, p, t)
-        nf += 1
+        stats.nf += 1
 
-        u, ns_step, solved = perform_step_MPLM22(P, d, dts, uprev, uprevprev, linsolve,
-                                                 small_constant)
-        ns += ns_step
-        solved || return (u, u), t, nf, ns, solved
+        u, solved = perform_step_MPLM22(P, d, dts, uprev, uprevprev, linsolve, stats,
+                                        small_constant)
+        solved || return (u, u), t, solved
 
         t += dts
     end
@@ -1622,43 +1598,39 @@ end
         uprevprev, uprev = uprev, u
 
         P, d = evaluate_pds(f, uprev, p, t)
-        nf += 1
+        stats.nf += 1
 
-        u, ns_step, solved = perform_step_MPLM22(P, d, dts, uprev, uprevprev, linsolve,
-                                                 small_constant)
-        ns += ns_step
-        solved || return (v, u), t, nf, ns, solved
+        u, solved = perform_step_MPLM22(P, d, dts, uprev, uprevprev, linsolve, stats,
+                                        small_constant)
+        solved || return (v, u), t, solved
 
         t += dts
     end
 
-    return (v, u), t, nf, ns, solved
+    return (v, u), t, solved
 end
 
 @muladd function start_MPLM33!(tmp, v, vprev, vprev2, P, P2, d, d2, t, dt, σ, f, p,
-                               small_constant, linsolve; substep_exp = 2)
+                               small_constant, linsolve, stats; substep_exp = 2)
     substeps = 2^substep_exp
     dts = dt / substeps
 
     ### first macro step ###############################################################
     # substep 1
-    t, nf, ns, solved = start_MPLM22!(v, vprev, P, d, t, dts, σ, f, p, small_constant,
-                                      linsolve;
-                                      substep_exp)
-    solved || return t, nf, ns, solved
+    t, solved = start_MPLM22!(v, vprev, P, d, t, dts, σ, f, p, small_constant,
+                              linsolve, stats; substep_exp)
+    solved || return t, solved
 
     # substeps 2 - substeps                                    
     for _ in 1:(substeps - 1)
         shift!(v, vprev, vprev2)
 
         evaluate_pds!(P, d, f, vprev, p, t)
-        nf += 1
+        stats.nf += 1
 
-        ns_step, solved = perform_step_MPLM22!(v, P, P2, d, d2, dts, vprev, vprev2, σ,
-                                               linsolve,
-                                               small_constant)
-        ns += ns_step
-        solved || return t, nf, ns, solved
+        solved = perform_step_MPLM22!(v, P, P2, d, d2, dts, vprev, vprev2, σ,
+                                      linsolve, stats, small_constant)
+        solved || return t, solved
 
         t += dts
     end
@@ -1670,77 +1642,63 @@ end
         shift!(v, vprev, vprev2)
 
         evaluate_pds!(P, d, f, vprev, p, t)
-        nf += 1
+        stats.nf += 1
 
-        ns_step, solved = perform_step_MPLM22!(v, P, P2, d, d2, dts, vprev, vprev2, σ,
-                                               linsolve,
-                                               small_constant)
-        ns += ns_step
-        solved || return t, nf, ns, solved
+        solved = perform_step_MPLM22!(v, P, P2, d, d2, dts, vprev, vprev2, σ,
+                                      linsolve, stats, small_constant)
+        solved || return t, solved
 
         t += dts
     end
 
-    return t, nf, ns, solved
+    return t, solved
 end
 
-@muladd function perform_step_MPLM33(P_tup, d_tup, dt, u_tup, linsolve, αβ,
+@muladd function perform_step_MPLM33(P_tup, d_tup, dt, u_tup, linsolve, stats, αβ,
                                      small_constant)
     P, P2, P3 = P_tup
     d, d2, d3 = d_tup
     uprev, uprevprev, uprev3 = u_tup
     α3, β1, β3 = αβ
 
-    ns = 0
-
     # σ approximations 
-    σ, solved = sigma_approx_1(uprev, P, d, dt, linsolve, small_constant)
-    ns += 1
-    solved || return uprev, ns, solved
+    σ, solved = sigma_approx_1(uprev, P, d, dt, linsolve, stats, small_constant)
+    solved || return uprev, solved
 
-    σ, solved = sigma_approx_2(σ, uprevprev, P, d, dt, linsolve, small_constant)
-    ns += 1
-    solved || return uprev, ns, solved
+    σ, solved = sigma_approx_2(σ, uprevprev, P, d, dt, linsolve, stats, small_constant)
+    solved || return uprev, solved
 
     # Main step 
     σ = add_small_constant(σ, small_constant)
     Ptmp, dtmp = lincomb(β1, P, d, β3, P3, d3)
     v = α3 * uprev3
-    u, solved = basic_patankar_step(v, Ptmp, σ, dt, linsolve, nothing, dtmp)
-    ns += 1
-    solved || return uprev, ns, solved
+    u, solved = basic_patankar_step(v, Ptmp, σ, dt, linsolve, stats, dtmp)
 
-    return u, ns, solved
+    return u, solved
 end
 
-@muladd function perform_step_MPLM33!(u, P_tup, d_tup, dt, u_tup, σ, linsolve, αβ,
+@muladd function perform_step_MPLM33!(u, P_tup, d_tup, dt, u_tup, σ, linsolve, stats, αβ,
                                       small_constant)
     P, P2, P3 = P_tup
     d, d2, d3 = d_tup
     uprev, uprevprev, uprev3 = u_tup
     α3, β1, β3 = αβ
 
-    ns = 0
-
     # σ approximations
-    solved = sigma_approx_1!(σ, uprev, P, d, dt, linsolve, small_constant)
-    ns += 1
-    solved || return ns, solved
+    solved = sigma_approx_1!(σ, uprev, P, d, dt, linsolve, stats, small_constant)
+    solved || return solved
 
-    solved = sigma_approx_2!(σ, uprevprev, P, d, dt, linsolve, small_constant)
-    ns += 1
-    solved || return ns, solved
+    solved = sigma_approx_2!(σ, uprevprev, P, d, dt, linsolve, stats, small_constant)
+    solved || return solved
 
     # Main step 
     @.. broadcast=false σ=σ + small_constant
     lincomb!(P3, β1, P, β3, P3)
     lincomb!(d3, β1, d, β3, d3)
     @.. broadcast=false linsolve.b=α3 * uprev3
-    solved = basic_patankar_step_keep_P!(u, linsolve.b, P3, d3, σ, dt, linsolve, nothing)
-    ns += 1
-    solved || return ns, solved
+    solved = basic_patankar_step_keep_P!(u, linsolve.b, P3, d3, σ, dt, linsolve, stats)
 
-    return ns, solved
+    return solved
 end
 
 @muladd function perform_step!(integrator, cache::MPLM33oopCache, repeat_step = false)
@@ -1758,11 +1716,9 @@ end
         integrator.stats.nf += 1
 
         # compute initial values 
-        v, t, nf, ns, solved = start_MPLM33(P, d, t, dt, uprev, f, p, small_constant,
-                                            alg.linsolve;
-                                            substep_exp = alg.substep_level + 1)
-        integrator.stats.nf += nf
-        integrator.stats.nsolve += ns
+        v, t, solved = start_MPLM33(P, d, t, dt, uprev, f, p, small_constant,
+                                    alg.linsolve, integrator.stats;
+                                    substep_exp = alg.substep_level + 1)
         solved || return reject_step!(integrator)
 
         u = v[1]
@@ -1794,9 +1750,8 @@ end
         d_tup = (d, d2, d3)
         u_tup = (uprev, uprevprev, uprev3)
 
-        u, ns, solved = perform_step_MPLM33(P_tup, d_tup, dt, u_tup, alg.linsolve, αβ,
-                                            small_constant)
-        integrator.stats.nsolve += ns
+        u, solved = perform_step_MPLM33(P_tup, d_tup, dt, u_tup, alg.linsolve,
+                                        integrator.stats, αβ, small_constant)
         solved || return reject_step!(integrator)
 
         cache.uprev3, cache.uprevprev = (uprevprev, uprev)
@@ -1835,11 +1790,10 @@ end
 
         # compute initial values 
         # we use u for the value of u needed in step 1 and v for the value needed in step 2.
-        _, nf, ns, solved = start_MPLM33!(u, v, vprev, vprev2, P, P2, d, d2, t, dt, σ, f, p,
-                                          small_constant,
-                                          linsolve; substep_exp = alg.substep_level + 1)
-        integrator.stats.nf += nf
-        integrator.stats.nsolve += ns
+        _, solved = start_MPLM33!(u, v, vprev, vprev2, P, P2, d, d2, t, dt, σ, f, p,
+                                  small_constant,
+                                  linsolve, integrator.stats;
+                                  substep_exp = alg.substep_level + 1)
         solved || return reject_step!(integrator)
 
         # reset P and d
@@ -1869,9 +1823,8 @@ end
         d_tup = (d, d2, d3)
         u_tup = (uprev, uprevprev, uprev3)
 
-        ns, solved = perform_step_MPLM33!(u, P_tup, d_tup, dt, u_tup, σ, linsolve, αβ,
-                                          small_constant)
-        integrator.stats.nsolve += ns
+        solved = perform_step_MPLM33!(u, P_tup, d_tup, dt, u_tup, σ, linsolve,
+                                      integrator.stats, αβ, small_constant)
         solved || return reject_step!(integrator)
 
         shift!(uprev, uprevprev, uprev3)
@@ -1882,8 +1835,8 @@ end
 end
 
 #### MPLM43 ############################################################################
-@muladd function start_MPLM43(P, d, t, dt, uprev, f, p, small_constant, linsolve;
-                              substep_exp = 2)
+@muladd function start_MPLM43(P, d, t, dt, uprev, f, p, small_constant, linsolve,
+                              stats; substep_exp = 2)
     αβ33 = get_constant_parameters(MPLM33(), eltype(uprev))
 
     substeps = 2^substep_exp
@@ -1891,9 +1844,9 @@ end
 
     ### first macro step ###############################################################
     # substeps 1 - 2
-    v, t, nf, ns, solved = start_MPLM33(P, d, t, dts, uprev, f, p, small_constant, linsolve;
-                                        substep_exp)
-    solved || return (uprev, uprev, uprev), t, nf, ns, solved
+    v, t, solved = start_MPLM33(P, d, t, dts, uprev, f, p, small_constant, linsolve,
+                                stats; substep_exp)
+    solved || return (uprev, uprev, uprev), t, solved
 
     uprevprev = uprev
     P2 = P
@@ -1901,7 +1854,7 @@ end
 
     uprev = v[1]
     P, d = evaluate_pds(f, uprev, p, t - dts)
-    nf += 1
+    stats.nf += 1
 
     u = v[2]
 
@@ -1912,16 +1865,15 @@ end
         d3, d2 = (d2, d)
 
         P, d = evaluate_pds(f, uprev, p, t)
-        nf += 1
+        stats.nf += 1
 
         P_tup = (P, P2, P3)
         d_tup = (d, d2, d3)
         u_tup = (uprev, uprevprev, uprev3)
 
-        u, ns_step, solved = perform_step_MPLM33(P_tup, d_tup, dts, u_tup, linsolve, αβ33,
-                                                 small_constant)
-        ns += ns_step
-        solved || return (uprev, uprev, u), t, nf, ns, solved
+        u, solved = perform_step_MPLM33(P_tup, d_tup, dts, u_tup, linsolve, stats, αβ33,
+                                        small_constant)
+        solved || return (uprev, uprev, u), t, solved
 
         t += dts
     end
@@ -1935,16 +1887,15 @@ end
         d3, d2 = (d2, d)
 
         P, d = evaluate_pds(f, uprev, p, t)
-        nf += 1
+        stats.nf += 1
 
         P_tup = (P, P2, P3)
         d_tup = (d, d2, d3)
         u_tup = (uprev, uprevprev, uprev3)
 
-        u, ns_step, solved = perform_step_MPLM33(P_tup, d_tup, dts, u_tup, linsolve, αβ33,
-                                                 small_constant)
-        ns += ns_step
-        solved || return (v1, uprev, u), t, nf, ns, solved
+        u, solved = perform_step_MPLM33(P_tup, d_tup, dts, u_tup, linsolve, stats, αβ33,
+                                        small_constant)
+        solved || return (v1, uprev, u), t, solved
 
         t += dts
     end
@@ -1958,26 +1909,25 @@ end
         d3, d2 = (d2, d)
 
         P, d = evaluate_pds(f, uprev, p, t)
-        nf += 1
+        stats.nf += 1
 
         P_tup = (P, P2, P3)
         d_tup = (d, d2, d3)
         u_tup = (uprev, uprevprev, uprev3)
 
-        u, ns_step, solved = perform_step_MPLM33(P_tup, d_tup, dts, u_tup, linsolve, αβ33,
-                                                 small_constant)
-        ns += ns_step
-        solved || return (v1, v2, u), t, nf, ns, solved
+        u, solved = perform_step_MPLM33(P_tup, d_tup, dts, u_tup, linsolve, stats, αβ33,
+                                        small_constant)
+        solved || return (v1, v2, u), t, solved
 
         t += dts
     end
 
-    return (v1, v2, u), t, nf, ns, solved
+    return (v1, v2, u), t, solved
 end
 
 @muladd function start_MPLM43!(tmp, tmp2, v, vprev, vprev2,
                                vprev3, P, P2, P3, d, d2, d3, t, dt, σ, f, p,
-                               small_constant, linsolve; substep_exp = 2)
+                               small_constant, linsolve, stats; substep_exp = 2)
     αβ33 = get_constant_parameters(MPLM33(), eltype(vprev))
 
     tmps = (tmp, tmp2)
@@ -1994,9 +1944,9 @@ end
 
     ### first macro step ###############################################################
     # substep 1 - 2
-    t, nf, ns, solved = start_MPLM33!(tmp, v, vprev, vprev2, P, P2, d, d2, t, dts, σ, f, p,
-                                      small_constant, linsolve; substep_exp)
-    solved || return t, nf, ns, solved
+    t, solved = start_MPLM33!(tmp, v, vprev, vprev2, P, P2, d, d2, t, dts, σ, f, p,
+                              small_constant, linsolve, stats; substep_exp)
+    solved || return t, solved
 
     # vprev3 must be initialized as uprev.
     vprev2 .= vprev3 # == uprev
@@ -2005,7 +1955,7 @@ end
 
     vprev .= tmp
     evaluate_pds!(P, d, f, vprev, p, t - dts)
-    nf += 1
+    stats.nf += 1
 
     sub_steps = (substeps - 2, substeps, substeps)
 
@@ -2016,13 +1966,11 @@ end
             shift!(d_tup...)
 
             evaluate_pds!(P, d, f, vprev, p, t)
-            nf += 1
+            stats.nf += 1
 
-            ns_step, solved = perform_step_MPLM33!(v, P_tup, d_tup, dts, v_tup, σ, linsolve,
-                                                   αβ33,
-                                                   small_constant)
-            ns += ns_step
-            solved || return t, nf, ns, solved
+            solved = perform_step_MPLM33!(v, P_tup, d_tup, dts, v_tup, σ, linsolve, stats,
+                                          αβ33, small_constant)
+            solved || return t, solved
 
             t += dts
         end
@@ -2033,66 +1981,54 @@ end
         end
     end
 
-    return t, nf, ns, solved
+    return t, solved
 end
 
-@muladd function perform_step_MPLM43(P_tup, d_tup, dt, u_tup, linsolve, αβ,
+@muladd function perform_step_MPLM43(P_tup, d_tup, dt, u_tup, linsolve, stats, αβ,
                                      small_constant)
     P, P2, P3, P4 = P_tup
     d, d2, d3, d4 = d_tup
     uprev, uprevprev, uprev3, uprev4 = u_tup
     α1, α3, β1, β2, β4 = αβ
 
-    ns = 0
-
     # σ approximations
-    σ, solved = sigma_approx_1(uprev, P, d, dt, linsolve, small_constant)
-    ns += 1
-    solved || return uprev, ns, solved
+    σ, solved = sigma_approx_1(uprev, P, d, dt, linsolve, stats, small_constant)
+    solved || return uprev, solved
 
-    σ, solved = sigma_approx_2(σ, uprevprev, P, d, dt, linsolve, small_constant)
-    ns += 1
-    solved || return uprev, ns, solved
+    σ, solved = sigma_approx_2(σ, uprevprev, P, d, dt, linsolve, stats, small_constant)
+    solved || return uprev, solved
 
     # Main step 
     σ = add_small_constant(σ, small_constant)
     Ptmp, dtmp = lincomb(β1, P, d, β2, P2, d2, β4, P4, d4)
     v = α1 * uprev + α3 * uprev3
-    u, solved = basic_patankar_step(v, Ptmp, σ, dt, linsolve, nothing, dtmp)
-    ns += 1
-    solved || return u, ns, solved
+    u, solved = basic_patankar_step(v, Ptmp, σ, dt, linsolve, stats, dtmp)
 
-    return u, ns, solved
+    return u, solved
 end
 
-@muladd function perform_step_MPLM43!(u, P_tup, d_tup, dt, u_tup, σ, linsolve, αβ,
+@muladd function perform_step_MPLM43!(u, P_tup, d_tup, dt, u_tup, σ, linsolve, stats, αβ,
                                       small_constant)
     P, P2, P3, P4 = P_tup
     d, d2, d3, d4 = d_tup
     uprev, uprevprev, uprev3, uprev4 = u_tup
     α1, α3, β1, β2, β4 = αβ
 
-    ns = 0
-
     # σ approximations
-    solved = sigma_approx_1!(σ, uprev, P, d, dt, linsolve, small_constant)
-    ns += 1
-    solved || return ns, solved
+    solved = sigma_approx_1!(σ, uprev, P, d, dt, linsolve, stats, small_constant)
+    solved || return solved
 
-    solved = sigma_approx_2!(σ, uprevprev, P, d, dt, linsolve, small_constant)
-    ns += 1
-    solved || return ns, solved
+    solved = sigma_approx_2!(σ, uprevprev, P, d, dt, linsolve, stats, small_constant)
+    solved || return solved
 
     # Main step 
     @.. broadcast=false σ=σ + small_constant
     lincomb!(P4, β1, P, β2, P2, β4, P4)
     lincomb!(d4, β1, d, β2, d2, β4, d4)
     @.. broadcast=false linsolve.b=α1 * uprev + α3 * uprev3
-    solved = basic_patankar_step_keep_P!(u, linsolve.b, P4, d4, σ, dt, linsolve, nothing)
-    ns += 1
-    solved || return ns, solved
+    solved = basic_patankar_step_keep_P!(u, linsolve.b, P4, d4, σ, dt, linsolve, stats)
 
-    return ns, solved
+    return solved
 end
 
 @muladd function perform_step!(integrator, cache::MPLM43oopCache, repeat_step = false)
@@ -2110,11 +2046,9 @@ end
         integrator.stats.nf += 1
 
         # compute initial values 
-        v, _, nf, ns, solved = start_MPLM43(P, d, t, dt, uprev, f, p, small_constant,
-                                            alg.linsolve;
-                                            substep_exp = alg.substep_level + 1)
-        integrator.stats.nf += nf
-        integrator.stats.nsolve += ns
+        v, _, solved = start_MPLM43(P, d, t, dt, uprev, f, p, small_constant,
+                                    alg.linsolve, integrator.stats;
+                                    substep_exp = alg.substep_level + 1)
         solved || return reject_step!(integrator)
 
         u = v[1]
@@ -2155,9 +2089,8 @@ end
         d_tup = (d, d2, d3, d4)
         u_tup = (uprev, uprevprev, uprev3, uprev4)
 
-        u, ns, solved = perform_step_MPLM43(P_tup, d_tup, dt, u_tup, alg.linsolve, αβ,
-                                            small_constant)
-        integrator.stats.nsolve += ns
+        u, solved = perform_step_MPLM43(P_tup, d_tup, dt, u_tup, alg.linsolve,
+                                        integrator.stats, αβ, small_constant)
         solved || return reject_step!(integrator)
 
         cache.uprev4, cache.uprev3, cache.uprevprev = (uprev3, uprevprev, uprev)
@@ -2199,12 +2132,11 @@ end
 
         # compute initial values 
         # we use u, u_step2, u_step3 to store the values of u needed in steps 1, 2 ,3.
-        _, nf, ns, solved = start_MPLM43!(u, u_step2, u_step3, vprev, vprev2, vprev3,
-                                          P, P2, P3, d, d2, d3, t, dt, σ, f, p,
-                                          small_constant,
-                                          linsolve; substep_exp = alg.substep_level + 1)
-        integrator.stats.nf += nf
-        integrator.stats.nsolve += ns
+        _, solved = start_MPLM43!(u, u_step2, u_step3, vprev, vprev2, vprev3,
+                                  P, P2, P3, d, d2, d3, t, dt, σ, f, p,
+                                  small_constant,
+                                  linsolve, integrator.stats;
+                                  substep_exp = alg.substep_level + 1)
         solved || return reject_step!(integrator)
 
         # reset P
@@ -2244,9 +2176,8 @@ end
         d_tup = (d, d2, d3, d4)
         u_tup = (uprev, uprevprev, uprev3, uprev4)
 
-        ns, solved = perform_step_MPLM43!(u, P_tup, d_tup, dt, u_tup, σ, linsolve, αβ,
-                                          small_constant)
-        integrator.stats.nsolve += ns
+        solved = perform_step_MPLM43!(u, P_tup, d_tup, dt, u_tup, σ, linsolve,
+                                      integrator.stats, αβ, small_constant)
         solved || return reject_step!(integrator)
 
         shift!(uprev, uprevprev, uprev3, uprev4)
@@ -2257,8 +2188,8 @@ end
 end
 
 #### MPLM54 ############################################################################
-@muladd function start_MPLM54(P, d, t, dt, uprev, f, p, small_constant, linsolve;
-                              substep_exp = 2)
+@muladd function start_MPLM54(P, d, t, dt, uprev, f, p, small_constant, linsolve,
+                              stats; substep_exp = 2)
     αβ43 = get_constant_parameters(MPLM43(), eltype(uprev))
 
     substeps = 2^substep_exp
@@ -2266,9 +2197,9 @@ end
 
     ### first macro step ###############################################################
     # substep 1 - 3
-    v, t, nf, ns, solved = start_MPLM43(P, d, t, dts, uprev, f, p, small_constant, linsolve;
-                                        substep_exp)
-    solved || return (uprev, uprev, uprev, uprev), t, nf, ns, solved
+    v, t, solved = start_MPLM43(P, d, t, dts, uprev, f, p, small_constant, linsolve,
+                                stats; substep_exp)
+    solved || return (uprev, uprev, uprev, uprev), t, solved
 
     uprev3 = uprev
     P3 = P
@@ -2276,11 +2207,11 @@ end
 
     uprevprev = v[1]
     P2, d2 = evaluate_pds(f, uprevprev, p, t - 2 * dts)
-    nf += 1
+    stats.nf += 1
 
     uprev = v[2]
     P, d = evaluate_pds(f, uprev, p, t - dts)
-    nf += 1
+    stats.nf += 1
 
     u = v[3]
 
@@ -2291,16 +2222,15 @@ end
         d4, d3, d2 = (d3, d2, d)
 
         P, d = evaluate_pds(f, uprev, p, t)
-        nf += 1
+        stats.nf += 1
 
         P_tup = (P, P2, P3, P4)
         d_tup = (d, d2, d3, d4)
         u_tup = (uprev, uprevprev, uprev3, uprev4)
 
-        u, ns_step, solved = perform_step_MPLM43(P_tup, d_tup, dts, u_tup, linsolve, αβ43,
-                                                 small_constant)
-        ns += ns_step
-        solved || return (uprev, uprev, uprev, u), t, nf, ns, solved
+        u, solved = perform_step_MPLM43(P_tup, d_tup, dts, u_tup, linsolve, stats, αβ43,
+                                        small_constant)
+        solved || return (uprev, uprev, uprev, u), t, solved
 
         t += dts
     end
@@ -2314,16 +2244,15 @@ end
         d4, d3, d2 = (d3, d2, d)
 
         P, d = evaluate_pds(f, uprev, p, t)
-        nf += 1
+        stats.nf += 1
 
         P_tup = (P, P2, P3, P4)
         d_tup = (d, d2, d3, d4)
         u_tup = (uprev, uprevprev, uprev3, uprev4)
 
-        u, ns_step, solved = perform_step_MPLM43(P_tup, d_tup, dts, u_tup, linsolve, αβ43,
-                                                 small_constant)
-        ns += ns_step
-        solved || return (v1, uprev, uprev, u), t, nf, ns, solved
+        u, solved = perform_step_MPLM43(P_tup, d_tup, dts, u_tup, linsolve, stats, αβ43,
+                                        small_constant)
+        solved || return (v1, uprev, uprev, u), t, solved
 
         t += dts
     end
@@ -2337,16 +2266,15 @@ end
         d4, d3, d2 = (d3, d2, d)
 
         P, d = evaluate_pds(f, uprev, p, t)
-        nf += 1
+        stats.nf += 1
 
         P_tup = (P, P2, P3, P4)
         d_tup = (d, d2, d3, d4)
         u_tup = (uprev, uprevprev, uprev3, uprev4)
 
-        u, ns_step, solved = perform_step_MPLM43(P_tup, d_tup, dts, u_tup, linsolve, αβ43,
-                                                 small_constant)
-        ns += ns_step
-        solved || return (v1, v2, uprev, u), t, nf, ns, solved
+        u, solved = perform_step_MPLM43(P_tup, d_tup, dts, u_tup, linsolve, stats, αβ43,
+                                        small_constant)
+        solved || return (v1, v2, uprev, u), t, solved
 
         t += dts
     end
@@ -2360,26 +2288,25 @@ end
         d4, d3, d2 = (d3, d2, d)
 
         P, d = evaluate_pds(f, uprev, p, t)
-        nf += 1
+        stats.nf += 1
 
         P_tup = (P, P2, P3, P4)
         d_tup = (d, d2, d3, d4)
         u_tup = (uprev, uprevprev, uprev3, uprev4)
 
-        u, ns_step, solved = perform_step_MPLM43(P_tup, d_tup, dts, u_tup, linsolve, αβ43,
-                                                 small_constant)
-        ns += ns_step
-        solved || return (v1, v2, v3, u), t, nf, ns, solved
+        u, solved = perform_step_MPLM43(P_tup, d_tup, dts, u_tup, linsolve, stats, αβ43,
+                                        small_constant)
+        solved || return (v1, v2, v3, u), t, solved
 
         t += dts
     end
 
-    return (v1, v2, v3, u), t, nf, ns, solved
+    return (v1, v2, v3, u), t, solved
 end
 
 @muladd function start_MPLM54!(tmp, tmp2, tmp3, v, vprev, vprev2, vprev3, vprev4,
                                P, P2, P3, P4, d, d2, d3, d4, t, dt, σ, f, p,
-                               small_constant, linsolve; substep_exp = 2)
+                               small_constant, linsolve, stats; substep_exp = 2)
     αβ43 = get_constant_parameters(MPLM43(), eltype(vprev))
 
     tmps = (tmp, tmp2, tmp3)
@@ -2396,10 +2323,10 @@ end
 
     ### first macro step ###############################################################
     # substep 1 - 3
-    t, nf, ns, solved = start_MPLM43!(tmp, tmp2, v, vprev, vprev2,
-                                      vprev3, P, P2, P3, d, d2, d3, t, dts, σ, f, p,
-                                      small_constant, linsolve; substep_exp)
-    solved || return t, nf, ns, solved
+    t, solved = start_MPLM43!(tmp, tmp2, v, vprev, vprev2,
+                              vprev3, P, P2, P3, d, d2, d3, t, dts, σ, f, p,
+                              small_constant, linsolve, stats; substep_exp)
+    solved || return t, solved
 
     # vprev4 must be initialized as uprev.
     vprev3 .= vprev4 # == uprev
@@ -2408,11 +2335,11 @@ end
 
     vprev2 .= tmp
     evaluate_pds!(P2, d2, f, vprev2, p, t - 2 * dts)
-    nf += 1
+    stats.nf += 1
 
     vprev .= tmp2
     evaluate_pds!(P, d, f, vprev, p, t - dts)
-    nf += 1
+    stats.nf += 1
 
     # we have four substeps per macro step, except for the first macro step
     sub_steps = (substeps - 3, substeps, substeps, substeps)
@@ -2424,13 +2351,11 @@ end
             shift!(d_tup...)
 
             evaluate_pds!(P, d, f, vprev, p, t)
-            nf += 1
+            stats.nf += 1
 
-            ns_step, solved = perform_step_MPLM43!(v, P_tup, d_tup, dts, v_tup, σ, linsolve,
-                                                   αβ43,
-                                                   small_constant)
-            ns += ns_step
-            solved || return t, nf, ns, solved
+            solved = perform_step_MPLM43!(v, P_tup, d_tup, dts, v_tup, σ, linsolve, stats,
+                                          αβ43, small_constant)
+            solved || return t, solved
 
             t += dts
         end
@@ -2441,75 +2366,62 @@ end
         end
     end
 
-    return t, nf, ns, solved
+    return t, solved
 end
 
-@muladd function perform_step_MPLM54(P_tup, d_tup, dt, u_tup, linsolve, αβ,
+@muladd function perform_step_MPLM54(P_tup, d_tup, dt, u_tup, linsolve, stats, αβ,
                                      small_constant)
     P, P2, P3, P4, P5 = P_tup
     d, d2, d3, d4, d5 = d_tup
     uprev, uprevprev, uprev3, uprev4, uprev5 = u_tup
     α5, β1, β3, β4, β5 = αβ
 
-    ns = 0
-
     # σ approximations
-    σ, solved = sigma_approx_1(uprev, P, d, dt, linsolve, small_constant)
-    ns += 1
-    solved || return uprev, ns, solved
+    σ, solved = sigma_approx_1(uprev, P, d, dt, linsolve, stats, small_constant)
+    solved || return uprev, solved
 
-    σ, solved = sigma_approx_2(σ, uprevprev, P, d, dt, linsolve, small_constant)
-    ns += 1
-    solved || return uprev, ns, solved
+    σ, solved = sigma_approx_2(σ, uprevprev, P, d, dt, linsolve, stats, small_constant)
+    solved || return uprev, solved
 
-    σ, solved = sigma_approx_3(σ, uprev, uprev3, P_tup, d_tup, dt, linsolve, small_constant)
-    ns += 1
-    solved || return uprev, ns, solved
+    σ, solved = sigma_approx_3(σ, uprev, uprev3, P_tup, d_tup, dt, linsolve, stats,
+                               small_constant)
+    solved || return uprev, solved
 
     # Main step 
     σ = add_small_constant(σ, small_constant)
     Ptmp, dtmp = lincomb(β1, P, d, β3, P3, d3, β4, P4, d4, β5, P5, d5)
     v = α5 * uprev5
-    u, solved = basic_patankar_step(v, Ptmp, σ, dt, linsolve, nothing, dtmp)
-    ns += 1
-    solved || return u, ns, solved
+    u, solved = basic_patankar_step(v, Ptmp, σ, dt, linsolve, stats, dtmp)
 
-    return u, ns, solved
+    return u, solved
 end
 
-@muladd function perform_step_MPLM54!(u, P_tup, d_tup, d_tmp, dt, u_tup, σ, linsolve, αβ,
-                                      small_constant)
+@muladd function perform_step_MPLM54!(u, P_tup, d_tup, d_tmp, dt, u_tup, σ, linsolve, stats,
+                                      αβ, small_constant)
     P, P2, P3, P4, P5 = P_tup
     d, d2, d3, d4, d5 = d_tup
     uprev, uprevprev, uprev3, uprev4, uprev5 = u_tup
     α5, β1, β3, β4, β5 = αβ
 
-    ns = 0
-
     # σ approximations
-    solved = sigma_approx_1!(σ, uprev, P, d, dt, linsolve, small_constant)
-    ns += 1
-    solved || return ns, solved
+    solved = sigma_approx_1!(σ, uprev, P, d, dt, linsolve, stats, small_constant)
+    solved || return solved
 
-    solved = sigma_approx_2!(σ, uprevprev, P, d, dt, linsolve, small_constant)
-    ns += 1
-    solved || return ns, solved
+    solved = sigma_approx_2!(σ, uprevprev, P, d, dt, linsolve, stats, small_constant)
+    solved || return solved
 
-    solved = sigma_approx_3!(σ, uprev, uprev3, P_tup, d_tup, d_tmp, dt, linsolve,
+    solved = sigma_approx_3!(σ, uprev, uprev3, P_tup, d_tup, d_tmp, dt, linsolve, stats,
                              small_constant)
-    ns += 1
-    solved || return ns, solved
+    solved || return solved
 
     # Main step 
     @.. broadcast=false σ=σ + small_constant
     lincomb!(P5, β1, P, β3, P3, β4, P4, β5, P5)
     lincomb!(d5, β1, d, β3, d3, β4, d4, β5, d5)
     @.. broadcast=false linsolve.b=α5 * uprev5
-    solved = basic_patankar_step_keep_P!(u, linsolve.b, P5, d5, σ, dt, linsolve, nothing)
-    ns += 1
-    solved || return ns, solved
+    solved = basic_patankar_step_keep_P!(u, linsolve.b, P5, d5, σ, dt, linsolve, stats)
 
-    return ns, solved
+    return solved
 end
 
 @muladd function perform_step!(integrator, cache::MPLM54oopCache, repeat_step = false)
@@ -2527,11 +2439,9 @@ end
         integrator.stats.nf += 1
 
         # compute initial values 
-        v, _, nf, ns, solved = start_MPLM54(P, d, t, dt, uprev, f, p, small_constant,
-                                            alg.linsolve;
-                                            substep_exp = alg.substep_level + 1)
-        integrator.stats.nf += nf
-        integrator.stats.nsolve += ns
+        v, _, solved = start_MPLM54(P, d, t, dt, uprev, f, p, small_constant,
+                                    alg.linsolve, integrator.stats;
+                                    substep_exp = alg.substep_level + 1)
         solved || return reject_step!(integrator)
 
         u = v[1]
@@ -2590,9 +2500,8 @@ end
         d_tup = (d, d2, d3, d4, d5)
         u_tup = (uprev, uprevprev, uprev3, uprev4, uprev5)
 
-        u, ns, solved = perform_step_MPLM54(P_tup, d_tup, dt, u_tup, alg.linsolve, αβ,
-                                            small_constant)
-        integrator.stats.nsolve += ns
+        u, solved = perform_step_MPLM54(P_tup, d_tup, dt, u_tup, alg.linsolve,
+                                        integrator.stats, αβ, small_constant)
         solved || return reject_step!(integrator)
 
         cache.uprev5, cache.uprev4, cache.uprev3, cache.uprevprev = (uprev4, uprev3,
@@ -2636,15 +2545,14 @@ end
         vprev4 .= uprev
 
         # compute initial values 
-        _, nf, ns, solved = start_MPLM54!(u, u_step2, u_step3, u_step4, vprev, vprev2,
-                                          vprev3,
-                                          vprev4,
-                                          P, P2, P3, P4, d, d2, d3, d4, t,
-                                          dt, σ, f, p,
-                                          small_constant,
-                                          linsolve; substep_exp = alg.substep_level + 1)
-        integrator.stats.nf += nf
-        integrator.stats.nsolve += ns
+        _, solved = start_MPLM54!(u, u_step2, u_step3, u_step4, vprev, vprev2,
+                                  vprev3,
+                                  vprev4,
+                                  P, P2, P3, P4, d, d2, d3, d4, t,
+                                  dt, σ, f, p,
+                                  small_constant,
+                                  linsolve, integrator.stats;
+                                  substep_exp = alg.substep_level + 1)
         solved || return reject_step!(integrator)
 
         # reset P
@@ -2694,10 +2602,8 @@ end
         d_tup = (d, d2, d3, d4, d5)
         u_tup = (uprev, uprevprev, uprev3, uprev4, uprev5)
 
-        ns, solved = perform_step_MPLM54!(u, P_tup, d_tup, d_tmp, dt, u_tup, σ, linsolve,
-                                          αβ,
-                                          small_constant)
-        integrator.stats.nsolve += ns
+        solved = perform_step_MPLM54!(u, P_tup, d_tup, d_tmp, dt, u_tup, σ, linsolve,
+                                      integrator.stats, αβ, small_constant)
         solved || return reject_step!(integrator)
 
         shift!(uprev, uprevprev, uprev3, uprev4, uprev5)
@@ -2708,8 +2614,8 @@ end
 end
 
 #### MPLM75 ############################################################################
-@muladd function start_MPLM75(P, d, t, dt, uprev, f, p, small_constant, linsolve;
-                              substep_exp = 2)
+@muladd function start_MPLM75(P, d, t, dt, uprev, f, p, small_constant, linsolve,
+                              stats; substep_exp = 2)
     αβ54 = get_constant_parameters(MPLM54(), eltype(uprev))
 
     substeps = 2^substep_exp
@@ -2717,9 +2623,9 @@ end
 
     ### first macro step ###############################################################
     # substeps 1 - 4
-    v, t, nf, ns, solved = start_MPLM54(P, d, t, dts, uprev, f, p, small_constant, linsolve;
-                                        substep_exp)
-    solved || return (uprev, uprev, uprev, uprev, uprev, u), t, nf, ns, solved
+    v, t, solved = start_MPLM54(P, d, t, dts, uprev, f, p, small_constant, linsolve,
+                                stats; substep_exp)
+    solved || return (uprev, uprev, uprev, uprev, uprev, u), t, solved
 
     uprev4 = uprev
     P4 = P
@@ -2727,15 +2633,15 @@ end
 
     uprev3 = v[1]
     P3, d3 = evaluate_pds(f, uprev3, p, t - 3 * dts)
-    nf += 1
+    stats.nf += 1
 
     uprevprev = v[2]
     P2, d2 = evaluate_pds(f, uprevprev, p, t - 2 * dts)
-    nf += 1
+    stats.nf += 1
 
     uprev = v[3]
     P, d = evaluate_pds(f, uprev, p, t - dts)
-    nf += 1
+    stats.nf += 1
 
     u = v[4]
 
@@ -2745,16 +2651,15 @@ end
         d5, d4, d3, d2 = (d4, d3, d2, d)
 
         P, d = evaluate_pds(f, uprev, p, t)
-        nf += 1
+        stats.nf += 1
 
         P_tup = (P, P2, P3, P4, P5)
         d_tup = (d, d2, d3, d4, d5)
         u_tup = (uprev, uprevprev, uprev3, uprev4, uprev5)
 
-        u, ns_step, solved = perform_step_MPLM54(P_tup, d_tup, dts, u_tup, linsolve, αβ54,
-                                                 small_constant)
-        ns += ns_step
-        solved || return (uprev, uprev, uprev, uprev, uprev, u), t, nf, ns, solved
+        u, solved = perform_step_MPLM54(P_tup, d_tup, dts, u_tup, linsolve, stats, αβ54,
+                                        small_constant)
+        solved || return (uprev, uprev, uprev, uprev, uprev, u), t, solved
 
         t += dts
     end
@@ -2768,16 +2673,15 @@ end
         d5, d4, d3, d2 = (d4, d3, d2, d)
 
         P, d = evaluate_pds(f, uprev, p, t)
-        nf += 1
+        stats.nf += 1
 
         P_tup = (P, P2, P3, P4, P5)
         d_tup = (d, d2, d3, d4, d5)
         u_tup = (uprev, uprevprev, uprev3, uprev4, uprev5)
 
-        u, ns_step, solved = perform_step_MPLM54(P_tup, d_tup, dts, u_tup, linsolve, αβ54,
-                                                 small_constant)
-        ns += ns_step
-        solved || return (uprev, uprev, uprev, uprev, uprev, u), t, nf, ns, solved
+        u, solved = perform_step_MPLM54(P_tup, d_tup, dts, u_tup, linsolve, stats, αβ54,
+                                        small_constant)
+        solved || return (uprev, uprev, uprev, uprev, uprev, u), t, solved
 
         t += dts
     end
@@ -2791,16 +2695,15 @@ end
         d5, d4, d3, d2 = (d4, d3, d2, d)
 
         P, d = evaluate_pds(f, uprev, p, t)
-        nf += 1
+        stats.nf += 1
 
         P_tup = (P, P2, P3, P4, P5)
         d_tup = (d, d2, d3, d4, d5)
         u_tup = (uprev, uprevprev, uprev3, uprev4, uprev5)
 
-        u, ns_step, solved = perform_step_MPLM54(P_tup, d_tup, dts, u_tup, linsolve, αβ54,
-                                                 small_constant)
-        ns += ns_step
-        solved || return (uprev, uprev, uprev, uprev, uprev, u), t, nf, ns, solved
+        u, solved = perform_step_MPLM54(P_tup, d_tup, dts, u_tup, linsolve, stats, αβ54,
+                                        small_constant)
+        solved || return (uprev, uprev, uprev, uprev, uprev, u), t, solved
 
         t += dts
     end
@@ -2814,16 +2717,15 @@ end
         d5, d4, d3, d2 = (d4, d3, d2, d)
 
         P, d = evaluate_pds(f, uprev, p, t)
-        nf += 1
+        stats.nf += 1
 
         P_tup = (P, P2, P3, P4, P5)
         d_tup = (d, d2, d3, d4, d5)
         u_tup = (uprev, uprevprev, uprev3, uprev4, uprev5)
 
-        u, ns_step, solved = perform_step_MPLM54(P_tup, d_tup, dts, u_tup, linsolve, αβ54,
-                                                 small_constant)
-        ns += ns_step
-        solved || return (uprev, uprev, uprev, uprev, uprev, u), t, nf, ns, solved
+        u, solved = perform_step_MPLM54(P_tup, d_tup, dts, u_tup, linsolve, stats, αβ54,
+                                        small_constant)
+        solved || return (uprev, uprev, uprev, uprev, uprev, u), t, solved
 
         t += dts
     end
@@ -2837,16 +2739,15 @@ end
         d5, d4, d3, d2 = (d4, d3, d2, d)
 
         P, d = evaluate_pds(f, uprev, p, t)
-        nf += 1
+        stats.nf += 1
 
         P_tup = (P, P2, P3, P4, P5)
         d_tup = (d, d2, d3, d4, d5)
         u_tup = (uprev, uprevprev, uprev3, uprev4, uprev5)
 
-        u, ns_step, solved = perform_step_MPLM54(P_tup, d_tup, dts, u_tup, linsolve, αβ54,
-                                                 small_constant)
-        ns += ns_step
-        solved || return (uprev, uprev, uprev, uprev, uprev, u), t, nf, ns, solved
+        u, solved = perform_step_MPLM54(P_tup, d_tup, dts, u_tup, linsolve, stats, αβ54,
+                                        small_constant)
+        solved || return (uprev, uprev, uprev, uprev, uprev, u), t, solved
 
         t += dts
     end
@@ -2860,27 +2761,27 @@ end
         d5, d4, d3, d2 = (d4, d3, d2, d)
 
         P, d = evaluate_pds(f, uprev, p, t)
-        nf += 1
+        stats.nf += 1
 
         P_tup = (P, P2, P3, P4, P5)
         d_tup = (d, d2, d3, d4, d5)
         u_tup = (uprev, uprevprev, uprev3, uprev4, uprev5)
 
-        u, ns_step, solved = perform_step_MPLM54(P_tup, d_tup, dts, u_tup, linsolve, αβ54,
-                                                 small_constant)
-        ns += ns_step
-        solved || return (uprev, uprev, uprev, uprev, uprev, u), t, nf, ns, solved
+        u, solved = perform_step_MPLM54(P_tup, d_tup, dts, u_tup, linsolve, stats, αβ54,
+                                        small_constant)
+        solved || return (uprev, uprev, uprev, uprev, uprev, u), t, solved
 
         t += dts
     end
 
-    return (v1, v2, v3, v4, v5, u), t, nf, ns, solved
+    return (v1, v2, v3, v4, v5, u), t, solved
 end
 
 @muladd function start_MPLM75!(tmp, tmp2, tmp3, tmp4, tmp5, v, vprev, vprev2, vprev3,
                                vprev4, vprev5,
                                P, P2, P3, P4, P5, d, d2, d3, d4, d5, d_tmp,
-                               t, dt, σ, f, p, small_constant, linsolve; substep_exp = 2)
+                               t, dt, σ, f, p, small_constant, linsolve, stats;
+                               substep_exp = 2)
     αβ54 = get_constant_parameters(MPLM54(), eltype(vprev))
 
     tmps = (tmp, tmp2, tmp3, tmp4, tmp5)
@@ -2897,12 +2798,12 @@ end
 
     ### first macro step ###############################################################
     # substep 1 - 4
-    t, nf, ns, solved = start_MPLM54!(tmp, tmp2, tmp3, v, vprev, vprev2, vprev3, vprev4, P,
-                                      P2, P3,
-                                      P4,
-                                      d, d2, d3, d4, t, dts, σ, f, p,
-                                      small_constant, linsolve; substep_exp)
-    solved || return t, nf, ns, solved
+    t, solved = start_MPLM54!(tmp, tmp2, tmp3, v, vprev, vprev2, vprev3, vprev4, P,
+                              P2, P3,
+                              P4,
+                              d, d2, d3, d4, t, dts, σ, f, p,
+                              small_constant, linsolve, stats; substep_exp)
+    solved || return t, solved
 
     # vprev5 must be initialized as uprev.
     vprev4 .= vprev5 # == uprev
@@ -2911,15 +2812,15 @@ end
 
     vprev3 .= tmp
     evaluate_pds!(P3, d3, f, vprev3, p, t - 3 * dts)
-    nf += 1
+    stats.nf += 1
 
     vprev2 .= tmp2
     evaluate_pds!(P2, d2, f, vprev2, p, t - 2 * dts)
-    nf += 1
+    stats.nf += 1
 
     vprev .= tmp3
     evaluate_pds!(P, d, f, vprev, p, t - dts)
-    nf += 1
+    stats.nf += 1
 
     tmp .= v
 
@@ -2932,13 +2833,11 @@ end
             shift!(d_tup...)
 
             evaluate_pds!(P, d, f, vprev, p, t)
-            nf += 1
+            stats.nf += 1
 
-            ns_step, solved = perform_step_MPLM54!(v, P_tup, d_tup, d_tmp, dts, v_tup, σ,
-                                                   linsolve, αβ54,
-                                                   small_constant)
-            ns += ns_step
-            solved || return t, nf, ns, solved
+            solved = perform_step_MPLM54!(v, P_tup, d_tup, d_tmp, dts, v_tup, σ,
+                                          linsolve, stats, αβ54, small_constant)
+            solved || return t, solved
 
             t += dts
         end
@@ -2949,84 +2848,70 @@ end
         end
     end
 
-    return t, nf, ns, solved
+    return t, solved
 end
 
-@muladd function perform_step_MPLM75(P_tup, d_tup, dt, u_tup, linsolve, αβ,
+@muladd function perform_step_MPLM75(P_tup, d_tup, dt, u_tup, linsolve, stats, αβ,
                                      small_constant)
     P, P2, P3, P4, P5, P6, P7 = P_tup
     d, d2, d3, d4, d5, d6, d7 = d_tup
     uprev, uprevprev, uprev3, uprev4, uprev5, uprev6, uprev7 = u_tup
     α7, β1, β3, β4, β5, β6, β7 = αβ
 
-    ns = 0
-
     # σ approximations
-    σ, solved = sigma_approx_1(uprev, P, d, dt, linsolve, small_constant)
-    ns += 1
-    solved || return uprev, ns, solved
+    σ, solved = sigma_approx_1(uprev, P, d, dt, linsolve, stats, small_constant)
+    solved || return uprev, solved
 
-    σ, solved = sigma_approx_2(σ, uprevprev, P, d, dt, linsolve, small_constant)
-    ns += 1
-    solved || return uprev, ns, solved
+    σ, solved = sigma_approx_2(σ, uprevprev, P, d, dt, linsolve, stats, small_constant)
+    solved || return uprev, solved
 
-    σ, solved = sigma_approx_3(σ, uprev, uprev3, P_tup, d_tup, dt, linsolve, small_constant)
-    ns += 1
-    solved || return uprev, ns, solved
+    σ, solved = sigma_approx_3(σ, uprev, uprev3, P_tup, d_tup, dt, linsolve, stats,
+                               small_constant)
+    solved || return uprev, solved
 
-    σ, solved = sigma_approx_4(σ, uprev5, P_tup, d_tup, dt, linsolve, small_constant)
-    ns += 1
-    solved || return uprev, ns, solved
+    σ, solved = sigma_approx_4(σ, uprev5, P_tup, d_tup, dt, linsolve, stats, small_constant)
+    solved || return uprev, solved
 
     # Main step 
     σ = add_small_constant(σ, small_constant)
     Ptmp, dtmp = lincomb(β1, P, d, β3, P3, d3, β4, P4, d4, β5, P5, d5, β6, P6,
                          d6, β7, P7, d7)
     v = α7 * uprev7
-    u, solved = basic_patankar_step(v, Ptmp, σ, dt, linsolve, nothing, dtmp)
-    ns += 1
-    solved || return u, ns, solved
+    u, solved = basic_patankar_step(v, Ptmp, σ, dt, linsolve, stats, dtmp)
 
-    return u, ns, solved
+    return u, solved
 end
 
-@muladd function perform_step_MPLM75!(u, P_tup, d_tup, d_tmp, dt, u_tup, σ, linsolve, αβ,
-                                      small_constant)
+@muladd function perform_step_MPLM75!(u, P_tup, d_tup, d_tmp, dt, u_tup, σ, linsolve, stats,
+                                      αβ, small_constant)
     P, P2, P3, P4, P5, P6, P7 = P_tup
     d, d2, d3, d4, d5, d6, d7 = d_tup
     uprev, uprevprev, uprev3, uprev4, uprev5, uprev6, uprev7 = u_tup
     α7, β1, β3, β4, β5, β6, β7 = αβ
 
-    ns = 0
-
     # σ approximations
-    solved = sigma_approx_1!(σ, uprev, P, d, dt, linsolve, small_constant)
-    ns += 1
-    solved || return ns, solved
+    solved = sigma_approx_1!(σ, uprev, P, d, dt, linsolve, stats, small_constant)
+    solved || return solved
 
-    solved = sigma_approx_2!(σ, uprevprev, P, d, dt, linsolve, small_constant)
-    ns += 1
-    solved || return ns, solved
+    solved = sigma_approx_2!(σ, uprevprev, P, d, dt, linsolve, stats, small_constant)
+    solved || return solved
 
-    solved = sigma_approx_3!(σ, uprev, uprev3, P_tup, d_tup, d_tmp, dt, linsolve,
+    solved = sigma_approx_3!(σ, uprev, uprev3, P_tup, d_tup, d_tmp, dt, linsolve, stats,
                              small_constant)
-    ns += 1
-    solved || return ns, solved
+    solved || return solved
 
-    solved = sigma_approx_4!(σ, uprev5, P_tup, d_tup, d_tmp, dt, linsolve, small_constant)
-    ns += 1
-    solved || return ns, solved
+    solved = sigma_approx_4!(σ, uprev5, P_tup, d_tup, d_tmp, dt, linsolve, stats,
+                             small_constant)
+    solved || return solved
 
     # Main step 
     @.. broadcast=false σ=σ + small_constant
     lincomb!(P7, β1, P, β3, P3, β4, P4, β5, P5, β6, P6, β7, P7)
     lincomb!(d7, β1, d, β3, d3, β4, d4, β5, d5, β6, d6, β7, d7)
     @.. broadcast=false linsolve.b=α7 * uprev7
-    solved = basic_patankar_step_keep_P!(u, linsolve.b, P7, d7, σ, dt, linsolve, nothing)
-    ns += 1
-    solved || return ns, solved
+    solved = basic_patankar_step_keep_P!(u, linsolve.b, P7, d7, σ, dt, linsolve, stats)
 
-    return ns, solved
+    return solved
 end
 
 @muladd function perform_step!(integrator, cache::MPLM75oopCache, repeat_step = false)
@@ -3044,11 +2929,9 @@ end
         integrator.stats.nf += 1
 
         # compute initial values 
-        v, _, nf, ns, solved = start_MPLM75(P, d, t, dt, uprev, f, p, small_constant,
-                                            alg.linsolve;
-                                            substep_exp = alg.substep_level + 1)
-        integrator.stats.nf += nf
-        integrator.stats.nsolve += ns
+        v, _, solved = start_MPLM75(P, d, t, dt, uprev, f, p, small_constant,
+                                    alg.linsolve, integrator.stats;
+                                    substep_exp = alg.substep_level + 1)
         solved || return reject_step!(integrator)
 
         u = v[1]
@@ -3138,9 +3021,8 @@ end
         d_tup = (d, d2, d3, d4, d5, d6, d7)
         u_tup = (uprev, uprevprev, uprev3, uprev4, uprev5, uprev6, uprev7)
 
-        u, ns, solved = perform_step_MPLM75(P_tup, d_tup, dt, u_tup, alg.linsolve, αβ,
-                                            small_constant)
-        integrator.stats.nsolve += ns
+        u, solved = perform_step_MPLM75(P_tup, d_tup, dt, u_tup, alg.linsolve,
+                                        integrator.stats, αβ, small_constant)
         solved || return reject_step!(integrator)
 
         cache.uprev7, cache.uprev6, cache.uprev5, cache.uprev4, cache.uprev3,
@@ -3194,14 +3076,12 @@ end
 
         # compute initial values 
         # we use uprev7 as u_step2
-        _, nf, ns, solved = start_MPLM75!(u, uprev7, u_step3, u_step4, u_step5, u_step6,
-                                          vprev,
-                                          vprev2, vprev3, vprev4, vprev5,
-                                          P, P2, P3, P4, P5, d, d2, d3, d4, d5, d_tmp,
-                                          t, dt, σ, f, p, small_constant, linsolve;
-                                          substep_exp = alg.substep_level + 1)
-        integrator.stats.nf += nf
-        integrator.stats.nsolve += ns
+        _, solved = start_MPLM75!(u, uprev7, u_step3, u_step4, u_step5, u_step6,
+                                  vprev,
+                                  vprev2, vprev3, vprev4, vprev5,
+                                  P, P2, P3, P4, P5, d, d2, d3, d4, d5, d_tmp,
+                                  t, dt, σ, f, p, small_constant, linsolve,
+                                  integrator.stats; substep_exp = alg.substep_level + 1)
         solved || return reject_step!(integrator)
 
         # reset P
@@ -3271,10 +3151,8 @@ end
         d_tup = (d, d2, d3, d4, d5, d6, d7)
         u_tup = (uprev, uprevprev, uprev3, uprev4, uprev5, uprev6, uprev7)
 
-        ns, solved = perform_step_MPLM75!(u, P_tup, d_tup, d_tmp, dt, u_tup, σ, linsolve,
-                                          αβ,
-                                          small_constant)
-        integrator.stats.nsolve += ns
+        solved = perform_step_MPLM75!(u, P_tup, d_tup, d_tmp, dt, u_tup, σ, linsolve,
+                                      integrator.stats, αβ, small_constant)
         solved || return reject_step!(integrator)
 
         shift!(uprev, uprevprev, uprev3, uprev4, uprev5, uprev6, uprev7)
@@ -3285,8 +3163,8 @@ end
 end
 
 #### MPLM106 ############################################################################
-@muladd function start_MPLM106(P, d, t, dt, uprev, f, p, small_constant, linsolve;
-                               substep_exp = 2)
+@muladd function start_MPLM106(P, d, t, dt, uprev, f, p, small_constant, linsolve,
+                               stats; substep_exp = 2)
     αβ75 = get_constant_parameters(MPLM75(), eltype(uprev))
 
     substeps = 2^substep_exp
@@ -3294,9 +3172,9 @@ end
     dts = dt / substeps
 
     ### 1.5 macro steps ###############################################################
-    v, t, nf, ns, solved = start_MPLM75(P, d, t, dts, uprev, f, p, small_constant, linsolve;
-                                        substep_exp)
-    solved || return (v, v, v, v, v, v, v, v, v), t, nf, ns, solved
+    v, t, solved = start_MPLM75(P, d, t, dts, uprev, f, p, small_constant, linsolve,
+                                stats; substep_exp)
+    solved || return (v, v, v, v, v, v, v, v, v), t, solved
 
     uprev6 = uprev
     P6 = P
@@ -3304,23 +3182,23 @@ end
 
     uprev5 = v[1]
     P5, d5 = evaluate_pds(f, uprev5, p, t - 5 * dts)
-    nf += 1
+    stats.nf += 1
 
     uprev4 = v[2]
     P4, d4 = evaluate_pds(f, uprev4, p, t - 4 * dts)
-    nf += 1
+    stats.nf += 1
 
     uprev3 = v[3]
     P3, d3 = evaluate_pds(f, uprev3, p, t - 3 * dts)
-    nf += 1
+    stats.nf += 1
 
     uprevprev = v[4]
     P2, d2 = evaluate_pds(f, uprevprev, p, t - 2 * dts)
-    nf += 1
+    stats.nf += 1
 
     uprev = v[5]
     P, d = evaluate_pds(f, uprev, p, t - dts)
-    nf += 1
+    stats.nf += 1
 
     u = v[6]
 
@@ -3336,16 +3214,15 @@ end
         d7, d6, d5, d4, d3, d2 = (d6, d5, d4, d3, d2, d)
 
         P, d = evaluate_pds(f, uprev, p, t)
-        nf += 1
+        stats.nf += 1
 
         P_tup = (P, P2, P3, P4, P5, P6, P7)
         d_tup = (d, d2, d3, d4, d5, d6, d7)
         u_tup = (uprev, uprevprev, uprev3, uprev4, uprev5, uprev6, uprev7)
 
-        u, ns_step, solved = perform_step_MPLM75(P_tup, d_tup, dts, u_tup, linsolve, αβ75,
-                                                 small_constant)
-        ns += ns_step
-        solved || return (u, u, u, u, u, u, u, u, u), t, nf, ns, solved
+        u, solved = perform_step_MPLM75(P_tup, d_tup, dts, u_tup, linsolve, stats, αβ75,
+                                        small_constant)
+        solved || return (u, u, u, u, u, u, u, u, u), t, solved
 
         t += dts
 
@@ -3365,16 +3242,15 @@ end
         d7, d6, d5, d4, d3, d2 = (d6, d5, d4, d3, d2, d)
 
         P, d = evaluate_pds(f, uprev, p, t)
-        nf += 1
+        stats.nf += 1
 
         P_tup = (P, P2, P3, P4, P5, P6, P7)
         d_tup = (d, d2, d3, d4, d5, d6, d7)
         u_tup = (uprev, uprevprev, uprev3, uprev4, uprev5, uprev6, uprev7)
 
-        u, ns_step, solved = perform_step_MPLM75(P_tup, d_tup, dts, u_tup, linsolve, αβ75,
-                                                 small_constant)
-        ns += ns_step
-        solved || return (u, u, u, u, u, u, u, u, u), t, nf, ns, solved
+        u, solved = perform_step_MPLM75(P_tup, d_tup, dts, u_tup, linsolve, stats, αβ75,
+                                        small_constant)
+        solved || return (u, u, u, u, u, u, u, u, u), t, solved
 
         t += dts
     end
@@ -3390,16 +3266,15 @@ end
         d7, d6, d5, d4, d3, d2 = (d6, d5, d4, d3, d2, d)
 
         P, d = evaluate_pds(f, uprev, p, t)
-        nf += 1
+        stats.nf += 1
 
         P_tup = (P, P2, P3, P4, P5, P6, P7)
         d_tup = (d, d2, d3, d4, d5, d6, d7)
         u_tup = (uprev, uprevprev, uprev3, uprev4, uprev5, uprev6, uprev7)
 
-        u, ns_step, solved = perform_step_MPLM75(P_tup, d_tup, dts, u_tup, linsolve, αβ75,
-                                                 small_constant)
-        ns += ns_step
-        solved || return (u, u, u, u, u, u, u, u, u), t, nf, ns, solved
+        u, solved = perform_step_MPLM75(P_tup, d_tup, dts, u_tup, linsolve, stats, αβ75,
+                                        small_constant)
+        solved || return (u, u, u, u, u, u, u, u, u), t, solved
 
         t += dts
     end
@@ -3415,16 +3290,15 @@ end
         d7, d6, d5, d4, d3, d2 = (d6, d5, d4, d3, d2, d)
 
         P, d = evaluate_pds(f, uprev, p, t)
-        nf += 1
+        stats.nf += 1
 
         P_tup = (P, P2, P3, P4, P5, P6, P7)
         d_tup = (d, d2, d3, d4, d5, d6, d7)
         u_tup = (uprev, uprevprev, uprev3, uprev4, uprev5, uprev6, uprev7)
 
-        u, ns_step, solved = perform_step_MPLM75(P_tup, d_tup, dts, u_tup, linsolve, αβ75,
-                                                 small_constant)
-        ns += ns_step
-        solved || return (u, u, u, u, u, u, u, u, u), t, nf, ns, solved
+        u, solved = perform_step_MPLM75(P_tup, d_tup, dts, u_tup, linsolve, stats, αβ75,
+                                        small_constant)
+        solved || return (u, u, u, u, u, u, u, u, u), t, solved
 
         t += dts
     end
@@ -3440,16 +3314,15 @@ end
         d7, d6, d5, d4, d3, d2 = (d6, d5, d4, d3, d2, d)
 
         P, d = evaluate_pds(f, uprev, p, t)
-        nf += 1
+        stats.nf += 1
 
         P_tup = (P, P2, P3, P4, P5, P6, P7)
         d_tup = (d, d2, d3, d4, d5, d6, d7)
         u_tup = (uprev, uprevprev, uprev3, uprev4, uprev5, uprev6, uprev7)
 
-        u, ns_step, solved = perform_step_MPLM75(P_tup, d_tup, dts, u_tup, linsolve, αβ75,
-                                                 small_constant)
-        ns += ns_step
-        solved || return (u, u, u, u, u, u, u, u, u), t, nf, ns, solved
+        u, solved = perform_step_MPLM75(P_tup, d_tup, dts, u_tup, linsolve, stats, αβ75,
+                                        small_constant)
+        solved || return (u, u, u, u, u, u, u, u, u), t, solved
 
         t += dts
     end
@@ -3465,16 +3338,15 @@ end
         d7, d6, d5, d4, d3, d2 = (d6, d5, d4, d3, d2, d)
 
         P, d = evaluate_pds(f, uprev, p, t)
-        nf += 1
+        stats.nf += 1
 
         P_tup = (P, P2, P3, P4, P5, P6, P7)
         d_tup = (d, d2, d3, d4, d5, d6, d7)
         u_tup = (uprev, uprevprev, uprev3, uprev4, uprev5, uprev6, uprev7)
 
-        u, ns_step, solved = perform_step_MPLM75(P_tup, d_tup, dts, u_tup, linsolve, αβ75,
-                                                 small_constant)
-        ns += ns_step
-        solved || return (u, u, u, u, u, u, u, u, u), t, nf, ns, solved
+        u, solved = perform_step_MPLM75(P_tup, d_tup, dts, u_tup, linsolve, stats, αβ75,
+                                        small_constant)
+        solved || return (u, u, u, u, u, u, u, u, u), t, solved
 
         t += dts
     end
@@ -3490,16 +3362,15 @@ end
         d7, d6, d5, d4, d3, d2 = (d6, d5, d4, d3, d2, d)
 
         P, d = evaluate_pds(f, uprev, p, t)
-        nf += 1
+        stats.nf += 1
 
         P_tup = (P, P2, P3, P4, P5, P6, P7)
         d_tup = (d, d2, d3, d4, d5, d6, d7)
         u_tup = (uprev, uprevprev, uprev3, uprev4, uprev5, uprev6, uprev7)
 
-        u, ns_step, solved = perform_step_MPLM75(P_tup, d_tup, dts, u_tup, linsolve, αβ75,
-                                                 small_constant)
-        ns += ns_step
-        solved || return (u, u, u, u, u, u, u, u, u), t, nf, ns, solved
+        u, solved = perform_step_MPLM75(P_tup, d_tup, dts, u_tup, linsolve, stats, αβ75,
+                                        small_constant)
+        solved || return (u, u, u, u, u, u, u, u, u), t, solved
 
         t += dts
     end
@@ -3515,27 +3386,27 @@ end
         d7, d6, d5, d4, d3, d2 = (d6, d5, d4, d3, d2, d)
 
         P, d = evaluate_pds(f, uprev, p, t)
-        nf += 1
+        stats.nf += 1
 
         P_tup = (P, P2, P3, P4, P5, P6, P7)
         d_tup = (d, d2, d3, d4, d5, d6, d7)
         u_tup = (uprev, uprevprev, uprev3, uprev4, uprev5, uprev6, uprev7)
 
-        u, ns_step, solved = perform_step_MPLM75(P_tup, d_tup, dts, u_tup, linsolve, αβ75,
-                                                 small_constant)
-        ns += ns_step
-        solved || return (u, u, u, u, u, u, u, u, u), t, nf, ns, solved
+        u, solved = perform_step_MPLM75(P_tup, d_tup, dts, u_tup, linsolve, stats, αβ75,
+                                        small_constant)
+        solved || return (u, u, u, u, u, u, u, u, u), t, solved
 
         t += dts
     end
 
-    return (v1, v2, v3, v4, v5, v6, v7, v8, u), t, nf, ns, solved
+    return (v1, v2, v3, v4, v5, v6, v7, v8, u), t, solved
 end
 
 @muladd function start_MPLM106!(tmp, tmp2, tmp3, tmp4, tmp5, tmp6, tmp7, tmp8, v, vprev,
                                 vprev2, vprev3, vprev4, vprev5, vprev6, vprev7,
                                 P, P2, P3, P4, P5, P6, P7, d, d2, d3, d4, d5, d6, d7, d_tmp,
-                                t, dt, σ, f, p, small_constant, linsolve; substep_exp = 2)
+                                t, dt, σ, f, p, small_constant, linsolve, stats;
+                                substep_exp = 2)
     αβ75 = get_constant_parameters(MPLM75(), eltype(vprev))
 
     tmps = (tmp, tmp2, tmp3, tmp4, tmp5, tmp6, tmp7, tmp8)
@@ -3552,35 +3423,35 @@ end
     !isnothing(d) && (d6 .= d)
 
     ### 1.5 macro steps ###############################################################
-    t, nf, ns, solved = start_MPLM75!(tmp, tmp2, tmp3, tmp4, tmp5, v, vprev, vprev2, vprev3,
-                                      vprev4,
-                                      vprev5,
-                                      P, P2, P3, P4, P5, d, d2, d3, d4, d5, d_tmp,
-                                      t, dts, σ, f, p, small_constant, linsolve;
-                                      substep_exp)
-    solved || return nf, ns, solved
+    t, solved = start_MPLM75!(tmp, tmp2, tmp3, tmp4, tmp5, v, vprev, vprev2, vprev3,
+                              vprev4,
+                              vprev5,
+                              P, P2, P3, P4, P5, d, d2, d3, d4, d5, d_tmp,
+                              t, dts, σ, f, p, small_constant, linsolve, stats;
+                              substep_exp)
+    solved || return solved
 
     # initialize MPLM75                           
     # vprev6 must be initialized as uprev
     vprev5 .= tmp
     evaluate_pds!(P5, d5, f, vprev5, p, t - 5 * dts)
-    nf += 1
+    stats.nf += 1
 
     vprev4 .= tmp2
     evaluate_pds!(P4, d4, f, vprev4, p, t - 4 * dts)
-    nf += 1
+    stats.nf += 1
 
     vprev3 .= tmp3
     evaluate_pds!(P3, d3, f, vprev3, p, t - 3 * dts)
-    nf += 1
+    stats.nf += 1
 
     vprev2 .= tmp4
     evaluate_pds!(P2, d2, f, vprev2, p, t - 2 * dts)
-    nf += 1
+    stats.nf += 1
 
     vprev .= tmp5
     evaluate_pds!(P, d, f, vprev, p, t - dts)
-    nf += 1
+    stats.nf += 1
 
     tmp .= tmp4  # correct if substeps == 4, if substeps > 4 tmp will be overwritten in the following loop
 
@@ -3594,13 +3465,11 @@ end
             shift!(d_tup...)
 
             evaluate_pds!(P, d, f, vprev, p, t)
-            nf += 1
+            stats.nf += 1
 
-            ns_step, solved = perform_step_MPLM75!(v, P_tup, d_tup, d_tmp, dts, v_tup, σ,
-                                                   linsolve, αβ75,
-                                                   small_constant)
-            ns += ns_step
-            solved || return nf, ns, solved
+            solved = perform_step_MPLM75!(v, P_tup, d_tup, d_tmp, dts, v_tup, σ,
+                                          linsolve, stats, αβ75, small_constant)
+            solved || return solved
 
             t += dts
 
@@ -3615,81 +3484,68 @@ end
         end
     end
 
-    return nf, ns, solved
+    return solved
 end
 
-@muladd function perform_step_MPLM106(P_tup, d_tup, dt, u_tup, linsolve, αβ,
+@muladd function perform_step_MPLM106(P_tup, d_tup, dt, u_tup, linsolve, stats, αβ,
                                       small_constant)
     P, P2, P3, P4, P5, P6, P7, P8, P9, P10 = P_tup
     d, d2, d3, d4, d5, d6, d7, d8, d9, d10 = d_tup
     uprev, uprevprev, uprev3, uprev4, uprev5, uprev6, uprev7, uprev8, uprev9, uprev10 = u_tup
     α10, β1, β4, β5, β8, β9, β10 = αβ
 
-    ns = 0
-
     # σ approximations 
-    σ, solved = sigma_approx_1(uprev, P, d, dt, linsolve, small_constant)
-    ns += 1
-    solved || return uprev, ns, solved
+    σ, solved = sigma_approx_1(uprev, P, d, dt, linsolve, stats, small_constant)
+    solved || return uprev, solved
 
-    σ, solved = sigma_approx_2(σ, uprevprev, P, d, dt, linsolve, small_constant)
-    ns += 1
-    solved || return uprev, ns, solved
+    σ, solved = sigma_approx_2(σ, uprevprev, P, d, dt, linsolve, stats, small_constant)
+    solved || return uprev, solved
 
-    σ, solved = sigma_approx_3(σ, uprev, uprev3, P_tup, d_tup, dt, linsolve, small_constant)
-    ns += 1
-    solved || return uprev, ns, solved
+    σ, solved = sigma_approx_3(σ, uprev, uprev3, P_tup, d_tup, dt, linsolve, stats,
+                               small_constant)
+    solved || return uprev, solved
 
-    σ, solved = sigma_approx_4(σ, uprev5, P_tup, d_tup, dt, linsolve, small_constant)
-    ns += 1
-    solved || return uprev, ns, solved
+    σ, solved = sigma_approx_4(σ, uprev5, P_tup, d_tup, dt, linsolve, stats, small_constant)
+    solved || return uprev, solved
 
-    σ, solved = sigma_approx_5(σ, uprev7, P_tup, d_tup, dt, linsolve, small_constant)
-    ns += 1
-    solved || return uprev, ns, solved
+    σ, solved = sigma_approx_5(σ, uprev7, P_tup, d_tup, dt, linsolve, stats, small_constant)
+    solved || return uprev, solved
 
     # Main step 
     σ = add_small_constant(σ, small_constant)
     Ptmp, dtmp = lincomb(β1, P, d, β4, P4, d4, β5, P5, d5, β8, P8, d8, β9, P9, d9, β10, P10,
                          d10)
     v = α10 * uprev10
-    u, solved = basic_patankar_step(v, Ptmp, σ, dt, linsolve, nothing, dtmp)
-    ns += 1
-    solved || return u, ns, solved
+    u, solved = basic_patankar_step(v, Ptmp, σ, dt, linsolve, stats, dtmp)
 
-    return u, ns, solved
+    return u, solved
 end
 
-@muladd function perform_step_MPLM106!(u, P_tup, d_tup, d_tmp, dt, u_tup, σ, linsolve, αβ,
-                                       small_constant)
+@muladd function perform_step_MPLM106!(u, P_tup, d_tup, d_tmp, dt, u_tup, σ, linsolve,
+                                       stats, αβ, small_constant)
     P, P2, P3, P4, P5, P6, P7, P8, P9, P10 = P_tup
     d, d2, d3, d4, d5, d6, d7, d8, d9, d10 = d_tup
     uprev, uprevprev, uprev3, uprev4, uprev5, uprev6, uprev7, uprev8, uprev9, uprev10 = u_tup
     α10, β1, β4, β5, β8, β9, β10 = αβ
 
-    ns = 0
-
     # σ approximations
-    solved = sigma_approx_1!(σ, uprev, P, d, dt, linsolve, small_constant)
-    ns += 1
-    solved || return ns, solved
+    solved = sigma_approx_1!(σ, uprev, P, d, dt, linsolve, stats, small_constant)
+    solved || return solved
 
-    solved = sigma_approx_2!(σ, uprevprev, P, d, dt, linsolve, small_constant)
-    ns += 1
-    solved || return ns, solved
+    solved = sigma_approx_2!(σ, uprevprev, P, d, dt, linsolve, stats, small_constant)
+    solved || return solved
 
-    solved = sigma_approx_3!(σ, uprev, uprev3, P_tup, d_tup, d_tmp, dt, linsolve,
+    solved = sigma_approx_3!(σ, uprev, uprev3, P_tup, d_tup, d_tmp, dt, linsolve, stats,
                              small_constant)
-    ns += 1
-    solved || return ns, solved
+    solved || return solved
 
-    solved = sigma_approx_4!(σ, uprev5, P_tup, d_tup, d_tmp, dt, linsolve, small_constant)
-    ns += 1
-    solved || return ns, solved
+    solved = sigma_approx_4!(σ, uprev5, P_tup, d_tup, d_tmp, dt, linsolve, stats,
+                             small_constant)
+    solved || return solved
 
-    solved = sigma_approx_5!(σ, uprev7, P_tup, d_tup, d_tmp, dt, linsolve, small_constant)
-    ns += 1
-    solved || return ns, solved
+    solved = sigma_approx_5!(σ, uprev7, P_tup, d_tup, d_tmp, dt, linsolve, stats,
+                             small_constant)
+    solved || return solved
 
     # Main step 
     @.. broadcast=false σ=σ + small_constant
@@ -3698,11 +3554,9 @@ end
     lincomb!(d10, β1, d, β4, d4, β5, d5, β8, d8, β9, d9,
              β10, d10)
     @.. broadcast=false linsolve.b=α10 * uprev10
-    solved = basic_patankar_step_keep_P!(u, linsolve.b, P10, d10, σ, dt, linsolve, nothing)
-    ns += 1
-    solved || return ns, solved
+    solved = basic_patankar_step_keep_P!(u, linsolve.b, P10, d10, σ, dt, linsolve, stats)
 
-    return ns, solved
+    return solved
 end
 
 @muladd function perform_step!(integrator, cache::MPLM106oopCache, repeat_step = false)
@@ -3722,11 +3576,9 @@ end
         integrator.stats.nf += 1
 
         # compute initial values
-        v, _, nf, ns, solved = start_MPLM106(P, d, t, dt, uprev, f, p, small_constant,
-                                             alg.linsolve;
-                                             substep_exp = alg.substep_level + 1)
-        integrator.stats.nf += nf
-        integrator.stats.nsolve += ns
+        v, _, solved = start_MPLM106(P, d, t, dt, uprev, f, p, small_constant,
+                                     alg.linsolve, integrator.stats;
+                                     substep_exp = alg.substep_level + 1)
         solved || return reject_step!(integrator)
 
         u = v[1]
@@ -3876,9 +3728,8 @@ end
         u_tup = (uprev, uprevprev, uprev3, uprev4, uprev5, uprev6, uprev7, uprev8, uprev9,
                  uprev10)
 
-        u, ns, solved = perform_step_MPLM106(P_tup, d_tup, dt, u_tup, alg.linsolve, αβ,
-                                             small_constant)
-        integrator.stats.nsolve += ns
+        u, solved = perform_step_MPLM106(P_tup, d_tup, dt, u_tup, alg.linsolve,
+                                         integrator.stats, αβ, small_constant)
         solved || return reject_step!(integrator)
 
         cache.uprev10, cache.uprev9, cache.uprev8, cache.uprev7, cache.uprev6, cache.uprev5,
@@ -3951,17 +3802,15 @@ end
 
         # compute initial values 
         # we use uprev10 as u_step2 and uprev9 as u_step3
-        nf, ns, solved = start_MPLM106!(u, uprev10, uprev9, u_step4, u_step5, u_step6,
-                                        u_step7,
-                                        u_step8, u_step9, vprev, vprev2, vprev3, vprev4,
-                                        vprev5,
-                                        vprev6, vprev7,
-                                        P, P2, P3, P4, P5, P6, P7, d, d2, d3, d4, d5, d6,
-                                        d7, d_tmp,
-                                        t, dt, σ, f, p, small_constant, linsolve;
-                                        substep_exp = alg.substep_level + 1)
-        integrator.stats.nf += nf
-        integrator.stats.nsolve += ns
+        solved = start_MPLM106!(u, uprev10, uprev9, u_step4, u_step5, u_step6,
+                                u_step7,
+                                u_step8, u_step9, vprev, vprev2, vprev3, vprev4,
+                                vprev5,
+                                vprev6, vprev7,
+                                P, P2, P3, P4, P5, P6, P7, d, d2, d3, d4, d5, d6,
+                                d7, d_tmp,
+                                t, dt, σ, f, p, small_constant, linsolve,
+                                integrator.stats; substep_exp = alg.substep_level + 1)
         solved || return reject_step!(integrator)
 
         # reset P
@@ -4063,10 +3912,8 @@ end
         u_tup = (uprev, uprevprev, uprev3, uprev4, uprev5, uprev6, uprev7, uprev8, uprev9,
                  uprev10)
 
-        ns, solved = perform_step_MPLM106!(u, P_tup, d_tup, d_tmp, dt, u_tup, σ, linsolve,
-                                           αβ,
-                                           small_constant)
-        integrator.stats.nsolve += ns
+        solved = perform_step_MPLM106!(u, P_tup, d_tup, d_tmp, dt, u_tup, σ, linsolve,
+                                       integrator.stats, αβ, small_constant)
         solved || return reject_step!(integrator)
 
         shift!(u_tup...)

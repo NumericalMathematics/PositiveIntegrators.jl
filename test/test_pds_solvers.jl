@@ -3114,3 +3114,59 @@ end
         end
     end
 end
+
+@testitem "Statistics of MPLM schemes" setup=[Imports, TestHelpers] begin
+    # Check that `stats.nf` and `stats.nsolve` are the numbers of evaluations of the PDS and
+    # of linear solves during the time integration, also after `reinit!`, and that they are
+    # the same for out-of-place and in-place problems.
+    # The out-of-place versions also evaluate the PDS once in `alg_cache` to determine the
+    # types of P and d. This evaluation is not counted in `stats.nf`. Therefore, the counter
+    # is reset after `init`.
+    counter = Ref(0)
+    function P(u, p, t)
+        counter[] += 1
+        return [0.0 (1 + t)*u[2]; 2*u[1] 0.0]
+    end
+    function P!(P, u, p, t)
+        counter[] += 1
+        fill!(P, zero(eltype(P)))
+        P[1, 2] = (1 + t) * u[2]
+        P[2, 1] = 2 * u[1]
+        return nothing
+    end
+    D(u, p, t) = 0.1 * u
+    D!(D, u, p, t) = (D .= 0.1 .* u; nothing)
+
+    u0 = [0.9, 0.1]
+    tspan = (0.0, 1.0)
+    prob_pairs = (ConservativePDSProblem(P, u0, tspan) => ConservativePDSProblem(P!, u0,
+                                                                                 tspan),
+                  PDSProblem(P, D, u0, tspan) => PDSProblem(P!, D!, u0, tspan))
+
+    @testset "$MPLM" for MPLM in (MPLM22, MPLM33, MPLM43, MPLM54, MPLM75, MPLM106)
+        for prob_pair in prob_pairs
+            stats = map((prob_pair.first, prob_pair.second)) do prob
+                linsolve = CountingLinsolve((k, u) -> u)
+                # use enough steps to reach the multistep phase of all schemes
+                integrator = init(prob, MPLM(; linsolve); dt = 0.05, adaptive = false)
+                @test integrator.stats.nf == 0
+                counter[] = 0
+
+                SciMLBase.solve!(integrator)
+                nf, nsolve = integrator.stats.nf, integrator.stats.nsolve
+                @test nf == counter[] > 0
+                @test nsolve == linsolve.count > 0
+
+                # `reinit!` does not reset the statistics
+                SciMLBase.reinit!(integrator)
+                SciMLBase.solve!(integrator)
+                @test integrator.stats.nf == counter[] == 2 * nf
+                @test integrator.stats.nsolve == linsolve.count == 2 * nsolve
+
+                (nf, nsolve)
+            end
+            # out-of-place and in-place versions
+            @test stats[1] == stats[2]
+        end
+    end
+end
