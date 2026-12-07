@@ -1236,17 +1236,61 @@ function initialize!(integrator, cache::Union{MPLM22oopCache, MPLMMutableCache})
 end
 
 ########################################################################################
+### shift! #############################################################################
+########################################################################################
+# shift values between vectors. E.g. update data in multistep methods.
+# Method for when the chain is not initialized (starts with nothing)
+# or when optional cache variables are not used.
+@inline shift!(v1::Nothing, rest...) = nothing
+
+# Method for arrays (Vectors, Matrices, etc.)
+@inline function shift!(vectors...)
+    # @inbounds for safety and performance
+    # We iterate backwards to ensure values are moved correctly:
+    # vectors[n] gets vectors[n-1], then vectors[n-1] gets vectors[n-2], etc.
+    @inbounds for i in length(vectors):-1:2
+        # Only perform the broadcast if both source and destination exist
+        if vectors[i] !== nothing && vectors[i - 1] !== nothing
+            vectors[i] .= vectors[i - 1]
+        end
+    end
+    return nothing
+end
+
+########################################################################################
+### basic_patankar_step_keep_P! ########################################################
+########################################################################################
+# In-place Patankar step like `basic_patankar_step!`, but the system matrix is assembled in
+# `linsolve.A` instead of P, so that P is not modified and can be reused, e.g., in the
+# history of a multistep method. `basic_patankar_step!` must not be called with such a P,
+# since it overwrites P and sets `linsolve.A = P`, i.e., later steps that use `linsolve.A`
+# as storage would overwrite P, too.
+# P must not alias `linsolve.A`; u may alias v or σ but not `linsolve.b`.
+#
+# The MPLM schemes count the linear solves themselves and pass `nothing` as `stats` to all
+# Patankar steps. Otherwise, the solves would be counted twice.
+@inline function basic_patankar_step_keep_P!(u, v, P, d, σ, dt, linsolve, stats)
+    A = linsolve.A
+    b = linsolve.b
+    b .= v
+    isnothing(d) || add_diagonal!(b, P, dt)
+
+    build_mprk_matrix!(A, P, σ, dt, d)
+    return patankar_solve!(u, A, b, σ, linsolve, stats)
+end
+
+########################################################################################
 ### sigma approximations ###############################################################
 ########################################################################################
 @inline function sigma_approx_1(uprev, P, d, dt, linsolve, small_constant)
     σ = add_small_constant(uprev, small_constant)
-    σ, solved = basic_patankar_step(uprev, P, σ, dt, linsolve, d)
+    σ, solved = basic_patankar_step(uprev, P, σ, dt, linsolve, nothing, d)
     return σ, solved
 end
 
 @inline function sigma_approx_2(σ, uprevprev, P, d, dt, linsolve, small_constant)
     σ = add_small_constant(σ, small_constant)
-    σ, solved = basic_patankar_step(uprevprev, P, σ, 2 * dt, linsolve, d)
+    σ, solved = basic_patankar_step(uprevprev, P, σ, 2 * dt, linsolve, nothing, d)
     return σ, solved
 end
 
@@ -1260,7 +1304,7 @@ end
     σ = add_small_constant(σ, small_constant)
     Ptmp, dtmp = lincomb(c1, P, d, c2, P2, d2, c3, P4, d4)
     v = c4 * uprev + c5 * uprev3
-    σ, solved = basic_patankar_step(v, Ptmp, σ, dt, linsolve, dtmp)
+    σ, solved = basic_patankar_step(v, Ptmp, σ, dt, linsolve, nothing, dtmp)
     return σ, solved
 end
 
@@ -1272,7 +1316,7 @@ end
     d, _, d3, d4, d5 = d_tup
     σ = add_small_constant(σ, small_constant)
     Ptmp, dtmp = lincomb(c1, P, d, c2, P3, d3, c3, P4, d4, c4, P5, d5)
-    σ, solved = basic_patankar_step(uprev5, Ptmp, σ, dt, linsolve, dtmp)
+    σ, solved = basic_patankar_step(uprev5, Ptmp, σ, dt, linsolve, nothing, dtmp)
     return σ, solved
 end
 
@@ -1287,19 +1331,19 @@ end
     σ = add_small_constant(σ, small_constant)
     Ptmp, dtmp = lincomb(c1, P, d, c2, P3, d3, c3, P4, d4, c4, P5,
                          d5, c5, P6, d6, c6, P7, d7)
-    σ, solved = basic_patankar_step(uprev7, Ptmp, σ, dt, linsolve, dtmp)
+    σ, solved = basic_patankar_step(uprev7, Ptmp, σ, dt, linsolve, nothing, dtmp)
     return σ, solved
 end
 
 @inline function sigma_approx_1!(σ, uprev, P, d, dt, linsolve, small_constant)
     @.. broadcast=false σ=uprev + small_constant
-    solved = basic_patankar_step!(σ, uprev, P, d, linsolve.A, σ, dt, linsolve)
+    solved = basic_patankar_step_keep_P!(σ, uprev, P, d, σ, dt, linsolve, nothing)
     return solved
 end
 
 @inline function sigma_approx_2!(σ, uprev2, P, d, dt, linsolve, small_constant)
     @.. broadcast=false σ=σ + small_constant
-    solved = basic_patankar_step!(σ, uprev2, P, d, linsolve.A, σ, 2 * dt, linsolve)
+    solved = basic_patankar_step_keep_P!(σ, uprev2, P, d, σ, 2 * dt, linsolve, nothing)
     return solved
 end
 
@@ -1314,8 +1358,8 @@ end
     lincomb!(linsolve.A, c1, P, c2, P2, c3, P4)
     lincomb!(d_tmp, c1, d, c2, d2, c3, d4)
     @.. broadcast=false linsolve.b=c4 * uprev + c5 * uprev3
-    solved = basic_patankar_step!(σ, linsolve.b, linsolve.A, d_tmp, linsolve.A, σ, dt,
-                                  linsolve)
+    solved = basic_patankar_step!(σ, linsolve.b, linsolve.A, d_tmp, σ, dt, linsolve,
+                                  nothing)
     return solved
 end
 
@@ -1329,7 +1373,7 @@ end
     @.. broadcast=false σ=σ + small_constant
     lincomb!(linsolve.A, c1, P, c2, P3, c3, P4, c4, P5)
     lincomb!(d_tmp, c1, d, c2, d3, c3, d4, c4, d5)
-    solved = basic_patankar_step!(σ, uprev5, linsolve.A, d_tmp, linsolve.A, σ, dt, linsolve)
+    solved = basic_patankar_step!(σ, uprev5, linsolve.A, d_tmp, σ, dt, linsolve, nothing)
     return solved
 end
 
@@ -1347,7 +1391,7 @@ end
              P6, c6, P7)
     lincomb!(d_tmp, c1, d, c2, d3, c3, d4, c4, d5, c5, d6,
              c6, d7)
-    solved = basic_patankar_step!(σ, uprev7, linsolve.A, d_tmp, linsolve.A, σ, dt, linsolve)
+    solved = basic_patankar_step!(σ, uprev7, linsolve.A, d_tmp, σ, dt, linsolve, nothing)
     return solved
 end
 
@@ -1439,7 +1483,7 @@ end
 
     # Main step 
     σ = add_small_constant(σ, small_constant)
-    u, solved = basic_patankar_step(uprevprev, P, σ, 2 * dt, linsolve, d)
+    u, solved = basic_patankar_step(uprevprev, P, σ, 2 * dt, linsolve, nothing, d)
     ns += 1
     solved || return u, ns, solved
 
@@ -1457,7 +1501,7 @@ end
 
     # Main step 
     @.. broadcast=false σ=σ + small_constant
-    solved = basic_patankar_step!(u, uprevprev, P, d, linsolve.A, σ, 2 * dt, linsolve)
+    solved = basic_patankar_step_keep_P!(u, uprevprev, P, d, σ, 2 * dt, linsolve, nothing)
     ns += 1
     solved || return ns, solved
 
@@ -1662,7 +1706,7 @@ end
     σ = add_small_constant(σ, small_constant)
     Ptmp, dtmp = lincomb(β1, P, d, β3, P3, d3)
     v = α3 * uprev3
-    u, solved = basic_patankar_step(v, Ptmp, σ, dt, linsolve, dtmp)
+    u, solved = basic_patankar_step(v, Ptmp, σ, dt, linsolve, nothing, dtmp)
     ns += 1
     solved || return uprev, ns, solved
 
@@ -1692,7 +1736,7 @@ end
     lincomb!(P3, β1, P, β3, P3)
     lincomb!(d3, β1, d, β3, d3)
     @.. broadcast=false linsolve.b=α3 * uprev3
-    solved = basic_patankar_step!(u, linsolve.b, P3, d3, linsolve.A, σ, dt, linsolve)
+    solved = basic_patankar_step_keep_P!(u, linsolve.b, P3, d3, σ, dt, linsolve, nothing)
     ns += 1
     solved || return ns, solved
 
@@ -2014,7 +2058,7 @@ end
     σ = add_small_constant(σ, small_constant)
     Ptmp, dtmp = lincomb(β1, P, d, β2, P2, d2, β4, P4, d4)
     v = α1 * uprev + α3 * uprev3
-    u, solved = basic_patankar_step(v, Ptmp, σ, dt, linsolve, dtmp)
+    u, solved = basic_patankar_step(v, Ptmp, σ, dt, linsolve, nothing, dtmp)
     ns += 1
     solved || return u, ns, solved
 
@@ -2044,7 +2088,7 @@ end
     lincomb!(P4, β1, P, β2, P2, β4, P4)
     lincomb!(d4, β1, d, β2, d2, β4, d4)
     @.. broadcast=false linsolve.b=α1 * uprev + α3 * uprev3
-    solved = basic_patankar_step!(u, linsolve.b, P4, d4, linsolve.A, σ, dt, linsolve)
+    solved = basic_patankar_step_keep_P!(u, linsolve.b, P4, d4, σ, dt, linsolve, nothing)
     ns += 1
     solved || return ns, solved
 
@@ -2426,7 +2470,7 @@ end
     σ = add_small_constant(σ, small_constant)
     Ptmp, dtmp = lincomb(β1, P, d, β3, P3, d3, β4, P4, d4, β5, P5, d5)
     v = α5 * uprev5
-    u, solved = basic_patankar_step(v, Ptmp, σ, dt, linsolve, dtmp)
+    u, solved = basic_patankar_step(v, Ptmp, σ, dt, linsolve, nothing, dtmp)
     ns += 1
     solved || return u, ns, solved
 
@@ -2461,7 +2505,7 @@ end
     lincomb!(P5, β1, P, β3, P3, β4, P4, β5, P5)
     lincomb!(d5, β1, d, β3, d3, β4, d4, β5, d5)
     @.. broadcast=false linsolve.b=α5 * uprev5
-    solved = basic_patankar_step!(u, linsolve.b, P5, d5, linsolve.A, σ, dt, linsolve)
+    solved = basic_patankar_step_keep_P!(u, linsolve.b, P5, d5, σ, dt, linsolve, nothing)
     ns += 1
     solved || return ns, solved
 
@@ -2939,7 +2983,7 @@ end
     Ptmp, dtmp = lincomb(β1, P, d, β3, P3, d3, β4, P4, d4, β5, P5, d5, β6, P6,
                          d6, β7, P7, d7)
     v = α7 * uprev7
-    u, solved = basic_patankar_step(v, Ptmp, σ, dt, linsolve, dtmp)
+    u, solved = basic_patankar_step(v, Ptmp, σ, dt, linsolve, nothing, dtmp)
     ns += 1
     solved || return u, ns, solved
 
@@ -2978,7 +3022,7 @@ end
     lincomb!(P7, β1, P, β3, P3, β4, P4, β5, P5, β6, P6, β7, P7)
     lincomb!(d7, β1, d, β3, d3, β4, d4, β5, d5, β6, d6, β7, d7)
     @.. broadcast=false linsolve.b=α7 * uprev7
-    solved = basic_patankar_step!(u, linsolve.b, P7, d7, linsolve.A, σ, dt, linsolve)
+    solved = basic_patankar_step_keep_P!(u, linsolve.b, P7, d7, σ, dt, linsolve, nothing)
     ns += 1
     solved || return ns, solved
 
@@ -3609,7 +3653,7 @@ end
     Ptmp, dtmp = lincomb(β1, P, d, β4, P4, d4, β5, P5, d5, β8, P8, d8, β9, P9, d9, β10, P10,
                          d10)
     v = α10 * uprev10
-    u, solved = basic_patankar_step(v, Ptmp, σ, dt, linsolve, dtmp)
+    u, solved = basic_patankar_step(v, Ptmp, σ, dt, linsolve, nothing, dtmp)
     ns += 1
     solved || return u, ns, solved
 
@@ -3654,7 +3698,7 @@ end
     lincomb!(d10, β1, d, β4, d4, β5, d5, β8, d8, β9, d9,
              β10, d10)
     @.. broadcast=false linsolve.b=α10 * uprev10
-    solved = basic_patankar_step!(u, linsolve.b, P10, d10, linsolve.A, σ, dt, linsolve)
+    solved = basic_patankar_step_keep_P!(u, linsolve.b, P10, d10, σ, dt, linsolve, nothing)
     ns += 1
     solved || return ns, solved
 

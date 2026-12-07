@@ -75,7 +75,7 @@ end
     # avoid division by zero due to zero Patankar weights
     σ = add_small_constant(uprev, small_constant)
 
-    u, solved = basic_patankar_step(uprev, P, σ, dt, linsolve, d)
+    u, solved = basic_patankar_step(uprev, P, σ, dt, linsolve, nothing, d)
 
     return u, solved
 end
@@ -84,7 +84,7 @@ end
     # avoid division by zero due to zero Patankar weights
     @.. broadcast=false σ=uprev + small_constant
 
-    solved = basic_patankar_step!(u, uprev, P, d, linsolve.A, σ, dt, linsolve)
+    solved = basic_patankar_step_keep_P!(u, uprev, P, d, σ, dt, linsolve, nothing)
 
     return solved
 end
