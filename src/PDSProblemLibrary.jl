@@ -769,7 +769,7 @@ p_prototype_diffusion = Tridiagonal(zeros(eltype(u0_diffusion), N_diffusion - 1)
 """
     prob_pds_diffusion
 
-Positive and conservative autonomous nonlinear production–destruction system
+Positive and conservative autonomous linear production–destruction system
 obtained from a finite-volume discretization of a one-dimensional diffusion equation
 with spatially varying diffusion coefficient.
 
@@ -800,7 +800,7 @@ where ``D_0 = 10^{-2}``.
 ### Initial Condition
 The initial state is given by ``\\mathbf{u}_0 = (u_1^0,\\dots,u_N^0)^T`` with ``u_i^0 = f(x_i)``, where
 ```math
-f(x) = 2 \\left( 1 - \\sin^2\\left(\\frac{\\pi^2 x}{2} - 0.25\\right) \\right)
+f(x) = 2 \\left( 1 - \\sin^2\\left(\\pi\\left(\\frac{\\pi x}{2} - 0.25\\right)\\right) \\right)
 ```
 The integration time domain is (0.0, 60.0).
 
@@ -811,7 +811,7 @@ There is one independent linear invariant, namely
 
 - Giuseppe Izzo, Eleonora Messina, Mario Pezzella, and Antonia Vecchio.
   "Modified Patankar Linear Multistep Methods for Production-Destruction Systems."
-  Journal of Scientific Computing* 102 (2025): 87.
+  Journal of Scientific Computing 102 (2025): 87.
   [DOI: 10.1007/s10915-025-02804-5](https://doi.org/10.1007/s10915-025-02804-5)
 """
 const prob_pds_diffusion = ConservativePDSProblem(P_diffusion!,
