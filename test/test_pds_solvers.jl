@@ -2892,6 +2892,41 @@ end
     @test sol.u[end]≈u_ref rtol=1e-5
 end
 
+@testitem "SACEIRQD reference solution" setup=[Imports, TestHelpers] begin
+    prob = prob_pds_saceirqd
+    u_ref = solve(prob, Vern9(); abstol = 1e-10, reltol = 1e-13).u[end]
+    sol = solve(prob, Rodas4P(); abstol = 1e-8, reltol = 1e-12)
+    @test sol.u[end]≈u_ref rtol=1e-10
+    dt = (last(prob.tspan) - first(prob.tspan)) / 1600
+    sol = solve(prob, MPRK43I(1.0, 0.5); dt, adaptive = false)
+    @test sol.u[end]≈u_ref rtol=1e-5
+    sol = solve(prob, MPLM106(); dt)
+    @test sol.u[end]≈u_ref rtol=1e-7
+end
+
+@testitem "Diffusion reference solution" setup=[Imports, TestHelpers] begin
+    # The problem is linear, u' = A * u, so that the solution is given by the matrix
+    # exponential. The matrix A is set up independently of the problem's functions.
+    prob = prob_pds_diffusion
+    (; K, invdx2) = prob.p
+    N = length(K)
+    A = zeros(N, N)
+    for i in 1:(N - 1)
+        A[i, i + 1] += K[i + 1] * invdx2
+        A[i + 1, i + 1] -= K[i + 1] * invdx2
+        A[i + 1, i] += K[i] * invdx2
+        A[i, i] -= K[i] * invdx2
+    end
+    u_ref = exp((last(prob.tspan) - first(prob.tspan)) * A) * prob.u0
+    sol = solve(prob, Rodas4P(); abstol = 1e-13, reltol = 1e-11)
+    @test sol.u[end]≈u_ref rtol=1e-10
+    # MPLM22 is the only MPLM scheme that is stable for this time step size.
+    sol = solve(prob, MPRK43I(1.0, 0.5); dt = 0.3, adaptive = false)
+    @test sol.u[end]≈u_ref rtol=1e-6
+    sol = solve(prob, MPLM22(); dt = 0.3)
+    @test sol.u[end]≈u_ref rtol=1e-4
+end
+
 #Here we check the different possibilities to define small_constant.
 @testitem "Different possibilities to set small_constant" setup=[Imports, TestHelpers] begin
     # For this problem u[1] decreases montonically to 0 very fast.
