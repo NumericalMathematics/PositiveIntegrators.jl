@@ -59,14 +59,14 @@ isdtchangeable(::MPLM22) = true
 ismultistep(::MPLM22) = true
 
 @cache mutable struct MPLM22oopCache{uType, T, tType} <: OrdinaryDiffEqConstantCache
-    uprevprev::uType
+    uprev2::uType
     step::Int
     small_constant::T
     dt_history::tType
 end
 
 @cache mutable struct MPLM22Cache{uType, dType, T, PType, F, tType} <: MPLMMutableCache
-    uprevprev::uType
+    uprev2::uType
     step::Int
     small_constant::T
     tmp::uType
@@ -116,7 +116,7 @@ function alg_cache(alg::MPLM22, u, rate_prototype, ::Type{uEltypeNoUnits},
                    uprev, uprev2, f, t, dt, reltol, p, calck,
                    ::Val{true},
                    verbose) where {uEltypeNoUnits, uBottomEltypeNoUnits, tTypeNoUnits}
-    uprevprev = zero(u)
+    uprev2 = zero(u)
 
     step = 1
     small_constant = alg.small_constant_function(uEltypeNoUnits)
@@ -134,7 +134,7 @@ function alg_cache(alg::MPLM22, u, rate_prototype, ::Type{uEltypeNoUnits},
                                                                  alias_b = true),
                         assumptions = LinearSolve.OperatorAssumptions(true))
 
-        MPLM22Cache(uprevprev, step, small_constant, tmp, P, P2, nothing, nothing, σ,
+        MPLM22Cache(uprev2, step, small_constant, tmp, P, P2, nothing, nothing, σ,
                     linsolve, dt)
     elseif f isa PDSFunction
         linprob = LinearProblem(P2, _vec(tmp))
@@ -143,7 +143,7 @@ function alg_cache(alg::MPLM22, u, rate_prototype, ::Type{uEltypeNoUnits},
                                                                  alias_b = true),
                         assumptions = LinearSolve.OperatorAssumptions(true))
 
-        MPLM22Cache(uprevprev, step, small_constant, tmp, P, P2,
+        MPLM22Cache(uprev2, step, small_constant, tmp, P, P2,
                     similar(u), # D
                     similar(u), # D2
                     σ,
@@ -209,7 +209,7 @@ ismultistep(::MPLM33) = true
 
 @cache mutable struct MPLM33oopCache{uType, PType, dType, T, T2, tType} <:
                       OrdinaryDiffEqConstantCache
-    uprevprev::uType
+    uprev2::uType
     uprev3::uType
     P2::PType
     P3::PType
@@ -267,7 +267,7 @@ end
 
 @cache mutable struct MPLM33Cache{uType, dType, T, PType, F, TabType, tType} <:
                       MPLMMutableCache
-    uprevprev::uType
+    uprev2::uType
     uprev3::uType
     v::uType
     step::Int
@@ -291,7 +291,7 @@ function alg_cache(alg::MPLM33, u, rate_prototype, ::Type{uEltypeNoUnits},
                    uprev, uprev2, f, t, dt, reltol, p, calck,
                    ::Val{true},
                    verbose) where {uEltypeNoUnits, uBottomEltypeNoUnits, tTypeNoUnits}
-    uprevprev = zero(u)
+    uprev2 = zero(u)
     uprev3 = zero(u)
     v = zero(u)
     step = 1
@@ -313,7 +313,7 @@ function alg_cache(alg::MPLM33, u, rate_prototype, ::Type{uEltypeNoUnits},
                                                                  alias_b = true),
                         assumptions = LinearSolve.OperatorAssumptions(true))
 
-        MPLM33Cache(uprevprev, uprev3, v, step, small_constant, b, P, P2, P3,
+        MPLM33Cache(uprev2, uprev3, v, step, small_constant, b, P, P2, P3,
                     A, nothing, nothing, nothing, σ,
                     linsolve, αβ, dt)
     elseif f isa PDSFunction
@@ -323,7 +323,7 @@ function alg_cache(alg::MPLM33, u, rate_prototype, ::Type{uEltypeNoUnits},
                                                                  alias_b = true),
                         assumptions = LinearSolve.OperatorAssumptions(true))
 
-        MPLM33Cache(uprevprev, uprev3, v, step, small_constant, b, P, P2, P3,
+        MPLM33Cache(uprev2, uprev3, v, step, small_constant, b, P, P2, P3,
                     A,
                     similar(u), similar(u), similar(u),
                     σ, linsolve, αβ, dt)
@@ -388,7 +388,7 @@ ismultistep(::MPLM43) = true
 
 @cache mutable struct MPLM43oopCache{uType, PType, dType, T, T2, tType} <:
                       OrdinaryDiffEqConstantCache
-    uprevprev::uType
+    uprev2::uType
     uprev3::uType
     uprev4::uType
     P2::PType
@@ -405,7 +405,7 @@ end
 
 @cache mutable struct MPLM43Cache{uType, dType, T, PType, F, TabType, tType} <:
                       MPLMMutableCache
-    uprevprev::uType
+    uprev2::uType
     uprev3::uType
     uprev4::uType
     u_step2::uType
@@ -481,7 +481,7 @@ function alg_cache(alg::MPLM43, u, rate_prototype, ::Type{uEltypeNoUnits},
                    uprev, uprev2, f, t, dt, reltol, p, calck,
                    ::Val{true},
                    verbose) where {uEltypeNoUnits, uBottomEltypeNoUnits, tTypeNoUnits}
-    uprevprev = zero(u)
+    uprev2 = zero(u)
     uprev3 = zero(u)
     uprev4 = zero(u)
     u_step2 = zero(u)
@@ -506,7 +506,7 @@ function alg_cache(alg::MPLM43, u, rate_prototype, ::Type{uEltypeNoUnits},
                                                                  alias_b = true),
                         assumptions = LinearSolve.OperatorAssumptions(true))
 
-        MPLM43Cache(uprevprev, uprev3, uprev4, u_step2, u_step3, step,
+        MPLM43Cache(uprev2, uprev3, uprev4, u_step2, u_step3, step,
                     small_constant, b, P, P2, P3, P4,
                     A, nothing, nothing, nothing, nothing, σ,
                     linsolve, αβ, dt)
@@ -517,7 +517,7 @@ function alg_cache(alg::MPLM43, u, rate_prototype, ::Type{uEltypeNoUnits},
                                                                  alias_b = true),
                         assumptions = LinearSolve.OperatorAssumptions(true))
 
-        MPLM43Cache(uprevprev, uprev3, uprev4, u_step2, u_step3, step,
+        MPLM43Cache(uprev2, uprev3, uprev4, u_step2, u_step3, step,
                     small_constant, b, P, P2, P3, P4,
                     A,
                     similar(u), similar(u), similar(u), similar(u),
@@ -583,7 +583,7 @@ ismultistep(::MPLM54) = true
 
 @cache mutable struct MPLM54oopCache{uType, PType, dType, T, T2, tType} <:
                       OrdinaryDiffEqConstantCache
-    uprevprev::uType
+    uprev2::uType
     uprev3::uType
     uprev4::uType
     uprev5::uType
@@ -603,7 +603,7 @@ end
 
 @cache mutable struct MPLM54Cache{uType, dType, T, PType, F, TabType, tType} <:
                       MPLMMutableCache
-    uprevprev::uType
+    uprev2::uType
     uprev3::uType
     uprev4::uType
     uprev5::uType
@@ -685,7 +685,7 @@ function alg_cache(alg::MPLM54, u, rate_prototype, ::Type{uEltypeNoUnits},
                    uprev, uprev2, f, t, dt, reltol, p, calck,
                    ::Val{true},
                    verbose) where {uEltypeNoUnits, uBottomEltypeNoUnits, tTypeNoUnits}
-    uprevprev = zero(u)
+    uprev2 = zero(u)
     uprev3 = zero(u)
     uprev4 = zero(u)
     uprev5 = zero(u)
@@ -713,7 +713,7 @@ function alg_cache(alg::MPLM54, u, rate_prototype, ::Type{uEltypeNoUnits},
                                                                  alias_b = true),
                         assumptions = LinearSolve.OperatorAssumptions(true))
 
-        MPLM54Cache(uprevprev, uprev3, uprev4, uprev5, u_step2, u_step3, u_step4,
+        MPLM54Cache(uprev2, uprev3, uprev4, uprev5, u_step2, u_step3, u_step4,
                     step,
                     small_constant, b, P, P2, P3, P4, P5,
                     A, nothing, nothing, nothing, nothing, nothing, nothing, σ,
@@ -725,7 +725,7 @@ function alg_cache(alg::MPLM54, u, rate_prototype, ::Type{uEltypeNoUnits},
                                                                  alias_b = true),
                         assumptions = LinearSolve.OperatorAssumptions(true))
 
-        MPLM54Cache(uprevprev, uprev3, uprev4, uprev5, u_step2, u_step3, u_step4,
+        MPLM54Cache(uprev2, uprev3, uprev4, uprev5, u_step2, u_step3, u_step4,
                     step,
                     small_constant, b, P, P2, P3, P4, P5,
                     A,
@@ -792,7 +792,7 @@ ismultistep(::MPLM75) = true
 
 @cache mutable struct MPLM75oopCache{uType, PType, dType, T, T2, tType} <:
                       OrdinaryDiffEqConstantCache
-    uprevprev::uType
+    uprev2::uType
     uprev3::uType
     uprev4::uType
     uprev5::uType
@@ -818,7 +818,7 @@ end
 
 @cache mutable struct MPLM75Cache{uType, dType, T, PType, F, TabType, tType} <:
                       MPLMMutableCache
-    uprevprev::uType
+    uprev2::uType
     uprev3::uType
     uprev4::uType
     uprev5::uType
@@ -908,7 +908,7 @@ function alg_cache(alg::MPLM75, u, rate_prototype, ::Type{uEltypeNoUnits},
                    uprev, uprev2, f, t, dt, reltol, p, calck,
                    ::Val{true},
                    verbose) where {uEltypeNoUnits, uBottomEltypeNoUnits, tTypeNoUnits}
-    uprevprev = zero(u)
+    uprev2 = zero(u)
     uprev3 = zero(u)
     uprev4 = zero(u)
     uprev5 = zero(u)
@@ -941,7 +941,7 @@ function alg_cache(alg::MPLM75, u, rate_prototype, ::Type{uEltypeNoUnits},
                                                                  alias_b = true),
                         assumptions = LinearSolve.OperatorAssumptions(true))
 
-        MPLM75Cache(uprevprev, uprev3, uprev4, uprev5, uprev6, uprev7, u_step3, u_step4,
+        MPLM75Cache(uprev2, uprev3, uprev4, uprev5, uprev6, uprev7, u_step3, u_step4,
                     u_step5, u_step6, step,
                     small_constant, b, P, P2, P3, P4, P5, P6, P7,
                     A, nothing, nothing, nothing, nothing, nothing, nothing, nothing,
@@ -954,7 +954,7 @@ function alg_cache(alg::MPLM75, u, rate_prototype, ::Type{uEltypeNoUnits},
                                                                  alias_b = true),
                         assumptions = LinearSolve.OperatorAssumptions(true))
 
-        MPLM75Cache(uprevprev, uprev3, uprev4, uprev5, uprev6, uprev7, u_step3, u_step4,
+        MPLM75Cache(uprev2, uprev3, uprev4, uprev5, uprev6, uprev7, u_step3, u_step4,
                     u_step5, u_step6,
                     step,
                     small_constant, b, P, P2, P3, P4, P5, P6, P7,
@@ -1022,7 +1022,7 @@ ismultistep(::MPLM106) = true
 
 @cache mutable struct MPLM106oopCache{uType, PType, dType, T, T2, tType} <:
                       OrdinaryDiffEqConstantCache
-    uprevprev::uType
+    uprev2::uType
     uprev3::uType
     uprev4::uType
     uprev5::uType
@@ -1057,7 +1057,7 @@ end
 
 @cache mutable struct MPLM106Cache{uType, dType, T, PType, F, TabType, tType} <:
                       MPLMMutableCache
-    uprevprev::uType
+    uprev2::uType
     uprev3::uType
     uprev4::uType
     uprev5::uType
@@ -1163,7 +1163,7 @@ function alg_cache(alg::MPLM106, u, rate_prototype, ::Type{uEltypeNoUnits},
                    uprev, uprev2, f, t, dt, reltol, p, calck,
                    ::Val{true},
                    verbose) where {uEltypeNoUnits, uBottomEltypeNoUnits, tTypeNoUnits}
-    uprevprev = zero(u)
+    uprev2 = zero(u)
     uprev3 = zero(u)
     uprev4 = zero(u)
     uprev5 = zero(u)
@@ -1204,7 +1204,7 @@ function alg_cache(alg::MPLM106, u, rate_prototype, ::Type{uEltypeNoUnits},
                                                                  alias_b = true),
                         assumptions = LinearSolve.OperatorAssumptions(true))
 
-        MPLM106Cache(uprevprev, uprev3, uprev4, uprev5, uprev6, uprev7, uprev8, uprev9,
+        MPLM106Cache(uprev2, uprev3, uprev4, uprev5, uprev6, uprev7, uprev8, uprev9,
                      uprev10, u_step4, u_step5, u_step6, u_step7, u_step8, u_step9,
                      step,
                      small_constant, b, P, P2, P3, P4, P5, P6, P7, P8, P9, P10,
@@ -1218,7 +1218,7 @@ function alg_cache(alg::MPLM106, u, rate_prototype, ::Type{uEltypeNoUnits},
                                                                  alias_b = true),
                         assumptions = LinearSolve.OperatorAssumptions(true))
 
-        MPLM106Cache(uprevprev, uprev3, uprev4, uprev5, uprev6, uprev7, uprev8, uprev9,
+        MPLM106Cache(uprev2, uprev3, uprev4, uprev5, uprev6, uprev7, uprev8, uprev9,
                      uprev10, u_step4, u_step5, u_step6, u_step7, u_step8, u_step9,
                      step,
                      small_constant, b, P, P2, P3, P4, P5, P6, P7, P8, P9, P10,
@@ -1291,9 +1291,9 @@ end
     return σ, solved
 end
 
-@inline function sigma_approx_2(σ, uprevprev, P, d, dt, linsolve, stats, small_constant)
+@inline function sigma_approx_2(σ, uprev2, P, d, dt, linsolve, stats, small_constant)
     σ = add_small_constant(σ, small_constant)
-    σ, solved = basic_patankar_step(uprevprev, P, σ, 2 * dt, linsolve, stats, d)
+    σ, solved = basic_patankar_step(uprev2, P, σ, 2 * dt, linsolve, stats, d)
     return σ, solved
 end
 
@@ -1403,8 +1403,9 @@ end
 ##########################################################################################
 ### perform_step! ########################################################################
 ##########################################################################################
-# TODO: Use the predefined `uprev2` once its update-behavior is resolved.
-# Currently, `uprevprev` is used as a workaround because `uprev2` is not properly updated.
+# The previous values `uprev2`, `uprev3`, ... of the multistep methods are stored in the
+# caches. In particular, `cache.uprev2` must not be replaced by `integrator.uprev2`, which
+# OrdinaryDiffEqCore.jl only updates for algorithms with `alg_extrapolates(alg) == true`.
 ##########################################################################################
 
 # Restart the multistep method after a derivative discontinuity or a change
@@ -1467,7 +1468,7 @@ end
     return t, solved
 end
 
-@muladd function perform_step_MPLM22(P, d, dt, uprev, uprevprev, linsolve, stats,
+@muladd function perform_step_MPLM22(P, d, dt, uprev, uprev2, linsolve, stats,
                                      small_constant)
     # First σ approximation
     σ, solved = sigma_approx_1(uprev, P, d, dt, linsolve, stats, small_constant)
@@ -1475,12 +1476,12 @@ end
 
     # Main step 
     σ = add_small_constant(σ, small_constant)
-    u, solved = basic_patankar_step(uprevprev, P, σ, 2 * dt, linsolve, stats, d)
+    u, solved = basic_patankar_step(uprev2, P, σ, 2 * dt, linsolve, stats, d)
 
     return u, solved
 end
 
-@muladd function perform_step_MPLM22!(u, P, P2, d, d2, dt, uprev, uprevprev, σ, linsolve,
+@muladd function perform_step_MPLM22!(u, P, P2, d, d2, dt, uprev, uprev2, σ, linsolve,
                                       stats, small_constant)
     # First σ approximation
     solved = sigma_approx_1!(σ, uprev, P, d, dt, linsolve, stats, small_constant)
@@ -1488,14 +1489,14 @@ end
 
     # Main step 
     @.. broadcast=false σ=σ + small_constant
-    solved = basic_patankar_step_keep_P!(u, uprevprev, P, d, σ, 2 * dt, linsolve, stats)
+    solved = basic_patankar_step_keep_P!(u, uprev2, P, d, σ, 2 * dt, linsolve, stats)
 
     return solved
 end
 
 @muladd function perform_step!(integrator, cache::MPLM22oopCache, repeat_step = false)
-    (; alg, t, dt, uprev, uprev2, f, p) = integrator
-    (; uprevprev, small_constant) = cache
+    (; alg, t, dt, uprev, f, p) = integrator
+    (; uprev2, small_constant) = cache
 
     restart_if_needed!(cache, integrator, dt)
 
@@ -1520,19 +1521,19 @@ end
         P, d = evaluate_pds(f, uprev, p, t)
         integrator.stats.nf += 1
 
-        u, solved = perform_step_MPLM22(P, d, dt, uprev, uprevprev, alg.linsolve,
+        u, solved = perform_step_MPLM22(P, d, dt, uprev, uprev2, alg.linsolve,
                                         integrator.stats, small_constant)
         solved || return reject_step!(integrator)
     end
 
-    cache.uprevprev = uprev
+    cache.uprev2 = uprev
 
     integrator.u = u
 end
 
 @muladd function perform_step!(integrator, cache::MPLM22Cache, repeat_step = false)
-    (; alg, t, dt, u, uprev, uprev2, f, p) = integrator
-    (; uprevprev, small_constant, P, P2, D, D2, σ, linsolve) = cache
+    (; alg, t, dt, u, uprev, f, p) = integrator
+    (; uprev2, small_constant, P, P2, D, D2, σ, linsolve) = cache
 
     restart_if_needed!(cache, integrator, dt)
 
@@ -1557,13 +1558,13 @@ end
         evaluate_pds!(P, D, f, uprev, p, t)
         integrator.stats.nf += 1
 
-        solved = perform_step_MPLM22!(u, P, P2, D, D2, dt, uprev, uprevprev, σ,
+        solved = perform_step_MPLM22!(u, P, P2, D, D2, dt, uprev, uprev2, σ,
                                       linsolve, integrator.stats, small_constant)
 
         solved || return reject_step!(integrator)
     end
 
-    uprevprev .= uprev
+    uprev2 .= uprev
 end
 
 #### MPLM33 ############################################################################
@@ -1580,12 +1581,12 @@ end
 
     # substeps 2 - substeps                                    
     for _ in 1:(substeps - 1)
-        uprevprev, uprev = uprev, u
+        uprev2, uprev = uprev, u
 
         P, d = evaluate_pds(f, uprev, p, t)
         stats.nf += 1
 
-        u, solved = perform_step_MPLM22(P, d, dts, uprev, uprevprev, linsolve, stats,
+        u, solved = perform_step_MPLM22(P, d, dts, uprev, uprev2, linsolve, stats,
                                         small_constant)
         solved || return (u, u), t, solved
 
@@ -1596,12 +1597,12 @@ end
 
     ### second macro step ############################################################
     for _ in 1:substeps
-        uprevprev, uprev = uprev, u
+        uprev2, uprev = uprev, u
 
         P, d = evaluate_pds(f, uprev, p, t)
         stats.nf += 1
 
-        u, solved = perform_step_MPLM22(P, d, dts, uprev, uprevprev, linsolve, stats,
+        u, solved = perform_step_MPLM22(P, d, dts, uprev, uprev2, linsolve, stats,
                                         small_constant)
         solved || return (v, u), t, solved
 
@@ -1659,14 +1660,14 @@ end
                                      small_constant)
     P, P2, P3 = P_tup
     d, d2, d3 = d_tup
-    uprev, uprevprev, uprev3 = u_tup
+    uprev, uprev2, uprev3 = u_tup
     α3, β1, β3 = αβ
 
     # σ approximations 
     σ, solved = sigma_approx_1(uprev, P, d, dt, linsolve, stats, small_constant)
     solved || return uprev, solved
 
-    σ, solved = sigma_approx_2(σ, uprevprev, P, d, dt, linsolve, stats, small_constant)
+    σ, solved = sigma_approx_2(σ, uprev2, P, d, dt, linsolve, stats, small_constant)
     solved || return uprev, solved
 
     # Main step 
@@ -1682,14 +1683,14 @@ end
                                       small_constant)
     P, P2, P3 = P_tup
     d, d2, d3 = d_tup
-    uprev, uprevprev, uprev3 = u_tup
+    uprev, uprev2, uprev3 = u_tup
     α3, β1, β3 = αβ
 
     # σ approximations
     solved = sigma_approx_1!(σ, uprev, P, d, dt, linsolve, stats, small_constant)
     solved || return solved
 
-    solved = sigma_approx_2!(σ, uprevprev, P, d, dt, linsolve, stats, small_constant)
+    solved = sigma_approx_2!(σ, uprev2, P, d, dt, linsolve, stats, small_constant)
     solved || return solved
 
     # Main step 
@@ -1703,8 +1704,8 @@ end
 end
 
 @muladd function perform_step!(integrator, cache::MPLM33oopCache, repeat_step = false)
-    (; alg, t, dt, uprev, uprev2, f, p) = integrator
-    (; uprevprev, uprev3, P2, P3, d2, d3, αβ, small_constant) = cache
+    (; alg, t, dt, uprev, f, p) = integrator
+    (; uprev2, uprev3, P2, P3, d2, d3, αβ, small_constant) = cache
 
     restart_if_needed!(cache, integrator, dt)
 
@@ -1724,7 +1725,7 @@ end
 
         u = v[1]
 
-        cache.uprevprev = uprev
+        cache.uprev2 = uprev
 
         # we use uprev3 as temporary storage for the value of u needed in step 2.
         cache.uprev3 = v[2]
@@ -1738,7 +1739,7 @@ end
 
         u = cache.uprev3
 
-        cache.uprev3, cache.uprevprev = (uprevprev, uprev)
+        cache.uprev3, cache.uprev2 = (uprev2, uprev)
     else
         # increase step count
         cache.step += 1
@@ -1749,13 +1750,13 @@ end
 
         P_tup = (P, P2, P3)
         d_tup = (d, d2, d3)
-        u_tup = (uprev, uprevprev, uprev3)
+        u_tup = (uprev, uprev2, uprev3)
 
         u, solved = perform_step_MPLM33(P_tup, d_tup, dt, u_tup, alg.linsolve,
                                         integrator.stats, αβ, small_constant)
         solved || return reject_step!(integrator)
 
-        cache.uprev3, cache.uprevprev = (uprevprev, uprev)
+        cache.uprev3, cache.uprev2 = (uprev2, uprev)
     end
 
     integrator.u = u
@@ -1765,8 +1766,8 @@ end
 end
 
 @muladd function perform_step!(integrator, cache::MPLM33Cache, repeat_step = false)
-    (; alg, t, dt, uprev, uprev2, u, f, p) = integrator
-    (; uprevprev, uprev3, v, P, P2, P3, d, d2, d3, σ, αβ, small_constant, linsolve) = cache
+    (; alg, t, dt, uprev, u, f, p) = integrator
+    (; uprev2, uprev3, v, P, P2, P3, d, d2, d3, σ, αβ, small_constant, linsolve) = cache
 
     restart_if_needed!(cache, integrator, dt)
 
@@ -1783,11 +1784,11 @@ end
         !isnothing(d) && (d3 .= d)
 
         # create local aliases (references) to reuse history vectors as sub-step buffers
-        vprev = uprevprev
+        vprev = uprev2
         vprev2 = uprev3
 
         # initialize vprev
-        uprevprev .= uprev
+        uprev2 .= uprev
 
         # compute initial values 
         # we use u for the value of u needed in step 1 and v for the value needed in step 2.
@@ -1801,7 +1802,7 @@ end
         P .= P3
         !isnothing(d) && (d .= d3)
 
-        uprevprev .= uprev
+        uprev2 .= uprev
     elseif cache.step == 2
         # increase step count
         cache.step += 1
@@ -1811,7 +1812,7 @@ end
 
         u .= v
 
-        shift!(uprev, uprevprev, uprev3)
+        shift!(uprev, uprev2, uprev3)
     else
         # increase step count
         cache.step += 1
@@ -1822,13 +1823,13 @@ end
 
         P_tup = (P, P2, P3)
         d_tup = (d, d2, d3)
-        u_tup = (uprev, uprevprev, uprev3)
+        u_tup = (uprev, uprev2, uprev3)
 
         solved = perform_step_MPLM33!(u, P_tup, d_tup, dt, u_tup, σ, linsolve,
                                       integrator.stats, αβ, small_constant)
         solved || return reject_step!(integrator)
 
-        shift!(uprev, uprevprev, uprev3)
+        shift!(uprev, uprev2, uprev3)
     end
 
     shift!(P, P2, P3)
@@ -1849,7 +1850,7 @@ end
                                 stats; substep_exp)
     solved || return (uprev, uprev, uprev), t, solved
 
-    uprevprev = uprev
+    uprev2 = uprev
     P2 = P
     d2 = d
 
@@ -1861,7 +1862,7 @@ end
 
     # substeps 3-substeps
     for _ in 1:(substeps - 2)
-        uprev3, uprevprev, uprev = (uprevprev, uprev, u)
+        uprev3, uprev2, uprev = (uprev2, uprev, u)
         P3, P2 = (P2, P)
         d3, d2 = (d2, d)
 
@@ -1870,7 +1871,7 @@ end
 
         P_tup = (P, P2, P3)
         d_tup = (d, d2, d3)
-        u_tup = (uprev, uprevprev, uprev3)
+        u_tup = (uprev, uprev2, uprev3)
 
         u, solved = perform_step_MPLM33(P_tup, d_tup, dts, u_tup, linsolve, stats, αβ33,
                                         small_constant)
@@ -1883,7 +1884,7 @@ end
 
     ### second macro step ############################################################
     for _ in 1:substeps
-        uprev3, uprevprev, uprev = (uprevprev, uprev, u)
+        uprev3, uprev2, uprev = (uprev2, uprev, u)
         P3, P2 = (P2, P)
         d3, d2 = (d2, d)
 
@@ -1892,7 +1893,7 @@ end
 
         P_tup = (P, P2, P3)
         d_tup = (d, d2, d3)
-        u_tup = (uprev, uprevprev, uprev3)
+        u_tup = (uprev, uprev2, uprev3)
 
         u, solved = perform_step_MPLM33(P_tup, d_tup, dts, u_tup, linsolve, stats, αβ33,
                                         small_constant)
@@ -1905,7 +1906,7 @@ end
 
     ### third macro step ############################################################
     for _ in 1:substeps
-        uprev3, uprevprev, uprev = (uprevprev, uprev, u)
+        uprev3, uprev2, uprev = (uprev2, uprev, u)
         P3, P2 = (P2, P)
         d3, d2 = (d2, d)
 
@@ -1914,7 +1915,7 @@ end
 
         P_tup = (P, P2, P3)
         d_tup = (d, d2, d3)
-        u_tup = (uprev, uprevprev, uprev3)
+        u_tup = (uprev, uprev2, uprev3)
 
         u, solved = perform_step_MPLM33(P_tup, d_tup, dts, u_tup, linsolve, stats, αβ33,
                                         small_constant)
@@ -1989,14 +1990,14 @@ end
                                      small_constant)
     P, P2, P3, P4 = P_tup
     d, d2, d3, d4 = d_tup
-    uprev, uprevprev, uprev3, uprev4 = u_tup
+    uprev, uprev2, uprev3, uprev4 = u_tup
     α1, α3, β1, β2, β4 = αβ
 
     # σ approximations
     σ, solved = sigma_approx_1(uprev, P, d, dt, linsolve, stats, small_constant)
     solved || return uprev, solved
 
-    σ, solved = sigma_approx_2(σ, uprevprev, P, d, dt, linsolve, stats, small_constant)
+    σ, solved = sigma_approx_2(σ, uprev2, P, d, dt, linsolve, stats, small_constant)
     solved || return uprev, solved
 
     # Main step 
@@ -2012,14 +2013,14 @@ end
                                       small_constant)
     P, P2, P3, P4 = P_tup
     d, d2, d3, d4 = d_tup
-    uprev, uprevprev, uprev3, uprev4 = u_tup
+    uprev, uprev2, uprev3, uprev4 = u_tup
     α1, α3, β1, β2, β4 = αβ
 
     # σ approximations
     solved = sigma_approx_1!(σ, uprev, P, d, dt, linsolve, stats, small_constant)
     solved || return solved
 
-    solved = sigma_approx_2!(σ, uprevprev, P, d, dt, linsolve, stats, small_constant)
+    solved = sigma_approx_2!(σ, uprev2, P, d, dt, linsolve, stats, small_constant)
     solved || return solved
 
     # Main step 
@@ -2033,8 +2034,8 @@ end
 end
 
 @muladd function perform_step!(integrator, cache::MPLM43oopCache, repeat_step = false)
-    (; alg, t, dt, uprev, uprev2, f, p) = integrator
-    (; uprevprev, uprev3, uprev4, P2, P3, P4, d2, d3, d4, αβ, small_constant) = cache
+    (; alg, t, dt, uprev, f, p) = integrator
+    (; uprev2, uprev3, uprev4, P2, P3, P4, d2, d3, d4, αβ, small_constant) = cache
 
     restart_if_needed!(cache, integrator, dt)
 
@@ -2054,7 +2055,7 @@ end
 
         u = v[1]
 
-        cache.uprevprev = uprev
+        cache.uprev2 = uprev
 
         # we use uprev3 as temporary storage for the value of u needed in step 2.
         cache.uprev3 = v[2]
@@ -2070,7 +2071,7 @@ end
 
         u = cache.uprev3
 
-        cache.uprev3, cache.uprevprev = (uprevprev, uprev)
+        cache.uprev3, cache.uprev2 = (uprev2, uprev)
     elseif cache.step == 3
         # increase step count
         cache.step += 1
@@ -2080,7 +2081,7 @@ end
 
         u = cache.uprev4
 
-        cache.uprev4, cache.uprev3, cache.uprevprev = (uprev3, uprevprev, uprev)
+        cache.uprev4, cache.uprev3, cache.uprev2 = (uprev3, uprev2, uprev)
     else
         # evaluate production matrix
         P, d = evaluate_pds(f, uprev, p, t)
@@ -2088,13 +2089,13 @@ end
 
         P_tup = (P, P2, P3, P4)
         d_tup = (d, d2, d3, d4)
-        u_tup = (uprev, uprevprev, uprev3, uprev4)
+        u_tup = (uprev, uprev2, uprev3, uprev4)
 
         u, solved = perform_step_MPLM43(P_tup, d_tup, dt, u_tup, alg.linsolve,
                                         integrator.stats, αβ, small_constant)
         solved || return reject_step!(integrator)
 
-        cache.uprev4, cache.uprev3, cache.uprevprev = (uprev3, uprevprev, uprev)
+        cache.uprev4, cache.uprev3, cache.uprev2 = (uprev3, uprev2, uprev)
     end
 
     integrator.u = u
@@ -2104,8 +2105,8 @@ end
 end
 
 @muladd function perform_step!(integrator, cache::MPLM43Cache, repeat_step = false)
-    (; alg, t, dt, uprev, uprev2, u, f, p) = integrator
-    (; uprevprev, uprev3, uprev4, u_step2, u_step3, P, P2, P3, P4, d, d2, d3, d4, σ, αβ, small_constant, linsolve) = cache
+    (; alg, t, dt, uprev, u, f, p) = integrator
+    (; uprev2, uprev3, uprev4, u_step2, u_step3, P, P2, P3, P4, d, d2, d3, d4, σ, αβ, small_constant, linsolve) = cache
 
     restart_if_needed!(cache, integrator, dt)
 
@@ -2122,7 +2123,7 @@ end
         !isnothing(d) && (d4 .= d)
 
         # create local aliases (references) to reuse history vectors as sub-step buffers
-        vprev = uprevprev
+        vprev = uprev2
         vprev2 = uprev3
         vprev3 = uprev4
 
@@ -2144,7 +2145,7 @@ end
         P .= P4
         !isnothing(d4) && (d .= d4)
 
-        uprevprev .= uprev
+        uprev2 .= uprev
     elseif cache.step == 2
         # increase step count
         cache.step += 1
@@ -2154,7 +2155,7 @@ end
 
         u .= u_step2
 
-        shift!(uprev, uprevprev, uprev3)
+        shift!(uprev, uprev2, uprev3)
     elseif cache.step == 3
         # increase step count
         cache.step += 1
@@ -2164,7 +2165,7 @@ end
 
         u .= u_step3
 
-        shift!(uprev, uprevprev, uprev3, uprev4)
+        shift!(uprev, uprev2, uprev3, uprev4)
     else
         # increase step count
         cache.step += 1
@@ -2175,13 +2176,13 @@ end
 
         P_tup = (P, P2, P3, P4)
         d_tup = (d, d2, d3, d4)
-        u_tup = (uprev, uprevprev, uprev3, uprev4)
+        u_tup = (uprev, uprev2, uprev3, uprev4)
 
         solved = perform_step_MPLM43!(u, P_tup, d_tup, dt, u_tup, σ, linsolve,
                                       integrator.stats, αβ, small_constant)
         solved || return reject_step!(integrator)
 
-        shift!(uprev, uprevprev, uprev3, uprev4)
+        shift!(uprev, uprev2, uprev3, uprev4)
     end
 
     shift!(P, P2, P3, P4)
@@ -2206,8 +2207,8 @@ end
     P3 = P
     d3 = d
 
-    uprevprev = v[1]
-    P2, d2 = evaluate_pds(f, uprevprev, p, t - 2 * dts)
+    uprev2 = v[1]
+    P2, d2 = evaluate_pds(f, uprev2, p, t - 2 * dts)
     stats.nf += 1
 
     uprev = v[2]
@@ -2218,7 +2219,7 @@ end
 
     # substep 4 - substeps
     for _ in 1:(substeps - 3)
-        uprev4, uprev3, uprevprev, uprev = (uprev3, uprevprev, uprev, u)
+        uprev4, uprev3, uprev2, uprev = (uprev3, uprev2, uprev, u)
         P4, P3, P2 = (P3, P2, P)
         d4, d3, d2 = (d3, d2, d)
 
@@ -2227,7 +2228,7 @@ end
 
         P_tup = (P, P2, P3, P4)
         d_tup = (d, d2, d3, d4)
-        u_tup = (uprev, uprevprev, uprev3, uprev4)
+        u_tup = (uprev, uprev2, uprev3, uprev4)
 
         u, solved = perform_step_MPLM43(P_tup, d_tup, dts, u_tup, linsolve, stats, αβ43,
                                         small_constant)
@@ -2240,7 +2241,7 @@ end
 
     ### second macro step ############################################################
     for _ in 1:substeps
-        uprev4, uprev3, uprevprev, uprev = (uprev3, uprevprev, uprev, u)
+        uprev4, uprev3, uprev2, uprev = (uprev3, uprev2, uprev, u)
         P4, P3, P2 = (P3, P2, P)
         d4, d3, d2 = (d3, d2, d)
 
@@ -2249,7 +2250,7 @@ end
 
         P_tup = (P, P2, P3, P4)
         d_tup = (d, d2, d3, d4)
-        u_tup = (uprev, uprevprev, uprev3, uprev4)
+        u_tup = (uprev, uprev2, uprev3, uprev4)
 
         u, solved = perform_step_MPLM43(P_tup, d_tup, dts, u_tup, linsolve, stats, αβ43,
                                         small_constant)
@@ -2262,7 +2263,7 @@ end
 
     ### third macro step ############################################################
     for _ in 1:substeps
-        uprev4, uprev3, uprevprev, uprev = (uprev3, uprevprev, uprev, u)
+        uprev4, uprev3, uprev2, uprev = (uprev3, uprev2, uprev, u)
         P4, P3, P2 = (P3, P2, P)
         d4, d3, d2 = (d3, d2, d)
 
@@ -2271,7 +2272,7 @@ end
 
         P_tup = (P, P2, P3, P4)
         d_tup = (d, d2, d3, d4)
-        u_tup = (uprev, uprevprev, uprev3, uprev4)
+        u_tup = (uprev, uprev2, uprev3, uprev4)
 
         u, solved = perform_step_MPLM43(P_tup, d_tup, dts, u_tup, linsolve, stats, αβ43,
                                         small_constant)
@@ -2284,7 +2285,7 @@ end
 
     # fourth macro step
     for _ in 1:substeps
-        uprev4, uprev3, uprevprev, uprev = (uprev3, uprevprev, uprev, u)
+        uprev4, uprev3, uprev2, uprev = (uprev3, uprev2, uprev, u)
         P4, P3, P2 = (P3, P2, P)
         d4, d3, d2 = (d3, d2, d)
 
@@ -2293,7 +2294,7 @@ end
 
         P_tup = (P, P2, P3, P4)
         d_tup = (d, d2, d3, d4)
-        u_tup = (uprev, uprevprev, uprev3, uprev4)
+        u_tup = (uprev, uprev2, uprev3, uprev4)
 
         u, solved = perform_step_MPLM43(P_tup, d_tup, dts, u_tup, linsolve, stats, αβ43,
                                         small_constant)
@@ -2374,14 +2375,14 @@ end
                                      small_constant)
     P, P2, P3, P4, P5 = P_tup
     d, d2, d3, d4, d5 = d_tup
-    uprev, uprevprev, uprev3, uprev4, uprev5 = u_tup
+    uprev, uprev2, uprev3, uprev4, uprev5 = u_tup
     α5, β1, β3, β4, β5 = αβ
 
     # σ approximations
     σ, solved = sigma_approx_1(uprev, P, d, dt, linsolve, stats, small_constant)
     solved || return uprev, solved
 
-    σ, solved = sigma_approx_2(σ, uprevprev, P, d, dt, linsolve, stats, small_constant)
+    σ, solved = sigma_approx_2(σ, uprev2, P, d, dt, linsolve, stats, small_constant)
     solved || return uprev, solved
 
     σ, solved = sigma_approx_3(σ, uprev, uprev3, P_tup, d_tup, dt, linsolve, stats,
@@ -2401,14 +2402,14 @@ end
                                       αβ, small_constant)
     P, P2, P3, P4, P5 = P_tup
     d, d2, d3, d4, d5 = d_tup
-    uprev, uprevprev, uprev3, uprev4, uprev5 = u_tup
+    uprev, uprev2, uprev3, uprev4, uprev5 = u_tup
     α5, β1, β3, β4, β5 = αβ
 
     # σ approximations
     solved = sigma_approx_1!(σ, uprev, P, d, dt, linsolve, stats, small_constant)
     solved || return solved
 
-    solved = sigma_approx_2!(σ, uprevprev, P, d, dt, linsolve, stats, small_constant)
+    solved = sigma_approx_2!(σ, uprev2, P, d, dt, linsolve, stats, small_constant)
     solved || return solved
 
     solved = sigma_approx_3!(σ, uprev, uprev3, P_tup, d_tup, d_tmp, dt, linsolve, stats,
@@ -2426,8 +2427,8 @@ end
 end
 
 @muladd function perform_step!(integrator, cache::MPLM54oopCache, repeat_step = false)
-    (; alg, t, dt, uprev, uprev2, f, p) = integrator
-    (; uprevprev, uprev3, uprev4, uprev5, P2, P3, P4, P5, d2, d3, d4, d5, αβ, small_constant) = cache
+    (; alg, t, dt, uprev, f, p) = integrator
+    (; uprev2, uprev3, uprev4, uprev5, P2, P3, P4, P5, d2, d3, d4, d5, αβ, small_constant) = cache
 
     restart_if_needed!(cache, integrator, dt)
 
@@ -2447,7 +2448,7 @@ end
 
         u = v[1]
 
-        cache.uprevprev = uprev
+        cache.uprev2 = uprev
 
         # we use uprev3 as temporary storage for the value of u needed in step 2.
         cache.uprev3 = v[2]
@@ -2466,7 +2467,7 @@ end
         u = cache.uprev3
         #u = f.analytic(u,p,t+dt)
 
-        cache.uprev3, cache.uprevprev = (uprevprev, uprev)
+        cache.uprev3, cache.uprev2 = (uprev2, uprev)
     elseif cache.step == 3
         # increase step count
         cache.step += 1
@@ -2476,7 +2477,7 @@ end
 
         u = cache.uprev4
 
-        cache.uprev4, cache.uprev3, cache.uprevprev = (uprev3, uprevprev, uprev)
+        cache.uprev4, cache.uprev3, cache.uprev2 = (uprev3, uprev2, uprev)
     elseif cache.step == 4
         # increase step count
         cache.step += 1
@@ -2487,8 +2488,8 @@ end
         u = cache.uprev5
         #u = f.analytic(u,p,t+dt)
 
-        cache.uprev5, cache.uprev4, cache.uprev3, cache.uprevprev = (uprev4, uprev3,
-                                                                     uprevprev, uprev)
+        cache.uprev5, cache.uprev4, cache.uprev3, cache.uprev2 = (uprev4, uprev3,
+                                                                  uprev2, uprev)
     else
         # increase step count
         cache.step += 1
@@ -2499,14 +2500,14 @@ end
 
         P_tup = (P, P2, P3, P4, P5)
         d_tup = (d, d2, d3, d4, d5)
-        u_tup = (uprev, uprevprev, uprev3, uprev4, uprev5)
+        u_tup = (uprev, uprev2, uprev3, uprev4, uprev5)
 
         u, solved = perform_step_MPLM54(P_tup, d_tup, dt, u_tup, alg.linsolve,
                                         integrator.stats, αβ, small_constant)
         solved || return reject_step!(integrator)
 
-        cache.uprev5, cache.uprev4, cache.uprev3, cache.uprevprev = (uprev4, uprev3,
-                                                                     uprevprev, uprev)
+        cache.uprev5, cache.uprev4, cache.uprev3, cache.uprev2 = (uprev4, uprev3,
+                                                                  uprev2, uprev)
     end
 
     integrator.u = u
@@ -2516,8 +2517,8 @@ end
 end
 
 @muladd function perform_step!(integrator, cache::MPLM54Cache, repeat_step = false)
-    (; alg, t, dt, uprev, uprev2, u, f, p) = integrator
-    (; uprevprev, uprev3, uprev4, uprev5, u_step2, u_step3, u_step4, P, P2, P3, P4, P5, d, d2, d3, d4, d5, d_tmp, σ, αβ, small_constant, linsolve) = cache
+    (; alg, t, dt, uprev, u, f, p) = integrator
+    (; uprev2, uprev3, uprev4, uprev5, u_step2, u_step3, u_step4, P, P2, P3, P4, P5, d, d2, d3, d4, d5, d_tmp, σ, αβ, small_constant, linsolve) = cache
 
     restart_if_needed!(cache, integrator, dt)
 
@@ -2534,7 +2535,7 @@ end
         !isnothing(d) && (d5 .= d)
 
         # create local aliases (references) to reuse history vectors as sub-step buffers
-        vprev = uprevprev
+        vprev = uprev2
         vprev2 = uprev3
         vprev3 = uprev4
         vprev4 = uprev5
@@ -2560,7 +2561,7 @@ end
         P .= P5
         !isnothing(d5) && (d .= d5)
 
-        uprevprev .= uprev
+        uprev2 .= uprev
     elseif cache.step == 2
         # increase step count
         cache.step += 1
@@ -2570,7 +2571,7 @@ end
 
         u .= u_step2
 
-        shift!(uprev, uprevprev, uprev3)
+        shift!(uprev, uprev2, uprev3)
     elseif cache.step == 3
         # increase step count
         cache.step += 1
@@ -2580,7 +2581,7 @@ end
 
         u .= u_step3
 
-        shift!(uprev, uprevprev, uprev3, uprev4)
+        shift!(uprev, uprev2, uprev3, uprev4)
     elseif cache.step == 4
         # increase step count
         cache.step += 1
@@ -2590,7 +2591,7 @@ end
 
         u .= u_step4
 
-        shift!(uprev, uprevprev, uprev3, uprev4, uprev5)
+        shift!(uprev, uprev2, uprev3, uprev4, uprev5)
     else
         # increase step count
         cache.step += 1
@@ -2601,13 +2602,13 @@ end
 
         P_tup = (P, P2, P3, P4, P5)
         d_tup = (d, d2, d3, d4, d5)
-        u_tup = (uprev, uprevprev, uprev3, uprev4, uprev5)
+        u_tup = (uprev, uprev2, uprev3, uprev4, uprev5)
 
         solved = perform_step_MPLM54!(u, P_tup, d_tup, d_tmp, dt, u_tup, σ, linsolve,
                                       integrator.stats, αβ, small_constant)
         solved || return reject_step!(integrator)
 
-        shift!(uprev, uprevprev, uprev3, uprev4, uprev5)
+        shift!(uprev, uprev2, uprev3, uprev4, uprev5)
     end
 
     shift!(P, P2, P3, P4, P5)
@@ -2636,8 +2637,8 @@ end
     P3, d3 = evaluate_pds(f, uprev3, p, t - 3 * dts)
     stats.nf += 1
 
-    uprevprev = v[2]
-    P2, d2 = evaluate_pds(f, uprevprev, p, t - 2 * dts)
+    uprev2 = v[2]
+    P2, d2 = evaluate_pds(f, uprev2, p, t - 2 * dts)
     stats.nf += 1
 
     uprev = v[3]
@@ -2647,7 +2648,7 @@ end
     u = v[4]
 
     for _ in 1:(substeps - 4)
-        uprev5, uprev4, uprev3, uprevprev, uprev = (uprev4, uprev3, uprevprev, uprev, u)
+        uprev5, uprev4, uprev3, uprev2, uprev = (uprev4, uprev3, uprev2, uprev, u)
         P5, P4, P3, P2 = (P4, P3, P2, P)
         d5, d4, d3, d2 = (d4, d3, d2, d)
 
@@ -2656,7 +2657,7 @@ end
 
         P_tup = (P, P2, P3, P4, P5)
         d_tup = (d, d2, d3, d4, d5)
-        u_tup = (uprev, uprevprev, uprev3, uprev4, uprev5)
+        u_tup = (uprev, uprev2, uprev3, uprev4, uprev5)
 
         u, solved = perform_step_MPLM54(P_tup, d_tup, dts, u_tup, linsolve, stats, αβ54,
                                         small_constant)
@@ -2669,7 +2670,7 @@ end
 
     ### second macro step ############################################################
     for _ in 1:substeps
-        uprev5, uprev4, uprev3, uprevprev, uprev = (uprev4, uprev3, uprevprev, uprev, u)
+        uprev5, uprev4, uprev3, uprev2, uprev = (uprev4, uprev3, uprev2, uprev, u)
         P5, P4, P3, P2 = (P4, P3, P2, P)
         d5, d4, d3, d2 = (d4, d3, d2, d)
 
@@ -2678,7 +2679,7 @@ end
 
         P_tup = (P, P2, P3, P4, P5)
         d_tup = (d, d2, d3, d4, d5)
-        u_tup = (uprev, uprevprev, uprev3, uprev4, uprev5)
+        u_tup = (uprev, uprev2, uprev3, uprev4, uprev5)
 
         u, solved = perform_step_MPLM54(P_tup, d_tup, dts, u_tup, linsolve, stats, αβ54,
                                         small_constant)
@@ -2691,7 +2692,7 @@ end
 
     ### third macro step ############################################################
     for _ in 1:substeps
-        uprev5, uprev4, uprev3, uprevprev, uprev = (uprev4, uprev3, uprevprev, uprev, u)
+        uprev5, uprev4, uprev3, uprev2, uprev = (uprev4, uprev3, uprev2, uprev, u)
         P5, P4, P3, P2 = (P4, P3, P2, P)
         d5, d4, d3, d2 = (d4, d3, d2, d)
 
@@ -2700,7 +2701,7 @@ end
 
         P_tup = (P, P2, P3, P4, P5)
         d_tup = (d, d2, d3, d4, d5)
-        u_tup = (uprev, uprevprev, uprev3, uprev4, uprev5)
+        u_tup = (uprev, uprev2, uprev3, uprev4, uprev5)
 
         u, solved = perform_step_MPLM54(P_tup, d_tup, dts, u_tup, linsolve, stats, αβ54,
                                         small_constant)
@@ -2713,7 +2714,7 @@ end
 
     ### fourth macro step ############################################################
     for _ in 1:substeps
-        uprev5, uprev4, uprev3, uprevprev, uprev = (uprev4, uprev3, uprevprev, uprev, u)
+        uprev5, uprev4, uprev3, uprev2, uprev = (uprev4, uprev3, uprev2, uprev, u)
         P5, P4, P3, P2 = (P4, P3, P2, P)
         d5, d4, d3, d2 = (d4, d3, d2, d)
 
@@ -2722,7 +2723,7 @@ end
 
         P_tup = (P, P2, P3, P4, P5)
         d_tup = (d, d2, d3, d4, d5)
-        u_tup = (uprev, uprevprev, uprev3, uprev4, uprev5)
+        u_tup = (uprev, uprev2, uprev3, uprev4, uprev5)
 
         u, solved = perform_step_MPLM54(P_tup, d_tup, dts, u_tup, linsolve, stats, αβ54,
                                         small_constant)
@@ -2735,7 +2736,7 @@ end
 
     ### fifth macro step ############################################################
     for _ in 1:substeps
-        uprev5, uprev4, uprev3, uprevprev, uprev = (uprev4, uprev3, uprevprev, uprev, u)
+        uprev5, uprev4, uprev3, uprev2, uprev = (uprev4, uprev3, uprev2, uprev, u)
         P5, P4, P3, P2 = (P4, P3, P2, P)
         d5, d4, d3, d2 = (d4, d3, d2, d)
 
@@ -2744,7 +2745,7 @@ end
 
         P_tup = (P, P2, P3, P4, P5)
         d_tup = (d, d2, d3, d4, d5)
-        u_tup = (uprev, uprevprev, uprev3, uprev4, uprev5)
+        u_tup = (uprev, uprev2, uprev3, uprev4, uprev5)
 
         u, solved = perform_step_MPLM54(P_tup, d_tup, dts, u_tup, linsolve, stats, αβ54,
                                         small_constant)
@@ -2757,7 +2758,7 @@ end
 
     ### sixth macro step ############################################################
     for _ in 1:substeps
-        uprev5, uprev4, uprev3, uprevprev, uprev = (uprev4, uprev3, uprevprev, uprev, u)
+        uprev5, uprev4, uprev3, uprev2, uprev = (uprev4, uprev3, uprev2, uprev, u)
         P5, P4, P3, P2 = (P4, P3, P2, P)
         d5, d4, d3, d2 = (d4, d3, d2, d)
 
@@ -2766,7 +2767,7 @@ end
 
         P_tup = (P, P2, P3, P4, P5)
         d_tup = (d, d2, d3, d4, d5)
-        u_tup = (uprev, uprevprev, uprev3, uprev4, uprev5)
+        u_tup = (uprev, uprev2, uprev3, uprev4, uprev5)
 
         u, solved = perform_step_MPLM54(P_tup, d_tup, dts, u_tup, linsolve, stats, αβ54,
                                         small_constant)
@@ -2856,14 +2857,14 @@ end
                                      small_constant)
     P, P2, P3, P4, P5, P6, P7 = P_tup
     d, d2, d3, d4, d5, d6, d7 = d_tup
-    uprev, uprevprev, uprev3, uprev4, uprev5, uprev6, uprev7 = u_tup
+    uprev, uprev2, uprev3, uprev4, uprev5, uprev6, uprev7 = u_tup
     α7, β1, β3, β4, β5, β6, β7 = αβ
 
     # σ approximations
     σ, solved = sigma_approx_1(uprev, P, d, dt, linsolve, stats, small_constant)
     solved || return uprev, solved
 
-    σ, solved = sigma_approx_2(σ, uprevprev, P, d, dt, linsolve, stats, small_constant)
+    σ, solved = sigma_approx_2(σ, uprev2, P, d, dt, linsolve, stats, small_constant)
     solved || return uprev, solved
 
     σ, solved = sigma_approx_3(σ, uprev, uprev3, P_tup, d_tup, dt, linsolve, stats,
@@ -2887,14 +2888,14 @@ end
                                       αβ, small_constant)
     P, P2, P3, P4, P5, P6, P7 = P_tup
     d, d2, d3, d4, d5, d6, d7 = d_tup
-    uprev, uprevprev, uprev3, uprev4, uprev5, uprev6, uprev7 = u_tup
+    uprev, uprev2, uprev3, uprev4, uprev5, uprev6, uprev7 = u_tup
     α7, β1, β3, β4, β5, β6, β7 = αβ
 
     # σ approximations
     solved = sigma_approx_1!(σ, uprev, P, d, dt, linsolve, stats, small_constant)
     solved || return solved
 
-    solved = sigma_approx_2!(σ, uprevprev, P, d, dt, linsolve, stats, small_constant)
+    solved = sigma_approx_2!(σ, uprev2, P, d, dt, linsolve, stats, small_constant)
     solved || return solved
 
     solved = sigma_approx_3!(σ, uprev, uprev3, P_tup, d_tup, d_tmp, dt, linsolve, stats,
@@ -2916,8 +2917,8 @@ end
 end
 
 @muladd function perform_step!(integrator, cache::MPLM75oopCache, repeat_step = false)
-    (; alg, t, dt, uprev, uprev2, f, p) = integrator
-    (; uprevprev, uprev3, uprev4, uprev5, uprev6, uprev7, P2, P3, P4, P5, P6, P7, d2, d3, d4, d5, d6, d7, αβ, small_constant) = cache
+    (; alg, t, dt, uprev, f, p) = integrator
+    (; uprev2, uprev3, uprev4, uprev5, uprev6, uprev7, P2, P3, P4, P5, P6, P7, d2, d3, d4, d5, d6, d7, αβ, small_constant) = cache
 
     restart_if_needed!(cache, integrator, dt)
 
@@ -2937,7 +2938,7 @@ end
 
         u = v[1]
 
-        cache.uprevprev = uprev
+        cache.uprev2 = uprev
 
         # we use uprev3 as temporary storage for the value of u needed in step 2.
         cache.uprev3 = v[2]
@@ -2959,7 +2960,7 @@ end
 
         u = cache.uprev3
 
-        cache.uprev3, cache.uprevprev = (uprevprev, uprev)
+        cache.uprev3, cache.uprev2 = (uprev2, uprev)
     elseif cache.step == 3
         # increase step count
         cache.step += 1
@@ -2969,7 +2970,7 @@ end
 
         u = cache.uprev4
 
-        cache.uprev4, cache.uprev3, cache.uprevprev = (uprev3, uprevprev, uprev)
+        cache.uprev4, cache.uprev3, cache.uprev2 = (uprev3, uprev2, uprev)
     elseif cache.step == 4
         # increase step count
         cache.step += 1
@@ -2979,8 +2980,8 @@ end
 
         u = cache.uprev5
 
-        cache.uprev5, cache.uprev4, cache.uprev3, cache.uprevprev = (uprev4, uprev3,
-                                                                     uprevprev, uprev)
+        cache.uprev5, cache.uprev4, cache.uprev3, cache.uprev2 = (uprev4, uprev3,
+                                                                  uprev2, uprev)
     elseif cache.step == 5
         # increase step count
         cache.step += 1
@@ -2990,11 +2991,11 @@ end
 
         u = cache.uprev6
 
-        cache.uprev6, cache.uprev5, cache.uprev4, cache.uprev3, cache.uprevprev = (uprev5,
-                                                                                   uprev4,
-                                                                                   uprev3,
-                                                                                   uprevprev,
-                                                                                   uprev)
+        cache.uprev6, cache.uprev5, cache.uprev4, cache.uprev3, cache.uprev2 = (uprev5,
+                                                                                uprev4,
+                                                                                uprev3,
+                                                                                uprev2,
+                                                                                uprev)
     elseif cache.step == 6
         # increase step count
         cache.step += 1
@@ -3004,12 +3005,12 @@ end
 
         u = cache.uprev7
 
-        cache.uprev7, cache.uprev6, cache.uprev5, cache.uprev4, cache.uprev3, cache.uprevprev = (uprev6,
-                                                                                                 uprev5,
-                                                                                                 uprev4,
-                                                                                                 uprev3,
-                                                                                                 uprevprev,
-                                                                                                 uprev)
+        cache.uprev7, cache.uprev6, cache.uprev5, cache.uprev4, cache.uprev3, cache.uprev2 = (uprev6,
+                                                                                              uprev5,
+                                                                                              uprev4,
+                                                                                              uprev3,
+                                                                                              uprev2,
+                                                                                              uprev)
     else
         # increase step count
         cache.step += 1
@@ -3020,19 +3021,19 @@ end
 
         P_tup = (P, P2, P3, P4, P5, P6, P7)
         d_tup = (d, d2, d3, d4, d5, d6, d7)
-        u_tup = (uprev, uprevprev, uprev3, uprev4, uprev5, uprev6, uprev7)
+        u_tup = (uprev, uprev2, uprev3, uprev4, uprev5, uprev6, uprev7)
 
         u, solved = perform_step_MPLM75(P_tup, d_tup, dt, u_tup, alg.linsolve,
                                         integrator.stats, αβ, small_constant)
         solved || return reject_step!(integrator)
 
         cache.uprev7, cache.uprev6, cache.uprev5, cache.uprev4, cache.uprev3,
-        cache.uprevprev = (uprev6,
-                           uprev5,
-                           uprev4,
-                           uprev3,
-                           uprevprev,
-                           uprev)
+        cache.uprev2 = (uprev6,
+                        uprev5,
+                        uprev4,
+                        uprev3,
+                        uprev2,
+                        uprev)
     end
 
     integrator.u = u
@@ -3042,8 +3043,8 @@ end
 end
 
 @muladd function perform_step!(integrator, cache::MPLM75Cache, repeat_step = false)
-    (; alg, t, dt, uprev, uprev2, u, f, p) = integrator
-    (; uprevprev, uprev3, uprev4, uprev5, uprev6, uprev7,
+    (; alg, t, dt, uprev, u, f, p) = integrator
+    (; uprev2, uprev3, uprev4, uprev5, uprev6, uprev7,
     u_step3, u_step4, u_step5, u_step6, P, P2, P3, P4, P5, P6, P7,
     d, d2, d3, d4, d5, d6, d7, d_tmp, σ, αβ, small_constant, linsolve) = cache
 
@@ -3062,7 +3063,7 @@ end
         !isnothing(d) && (d7 .= d)
 
         # create local aliases (references) to reuse history vectors as sub-step buffers
-        vprev = uprevprev
+        vprev = uprev2
         vprev2 = uprev3
         vprev3 = uprev4
         vprev4 = uprev5
@@ -3089,7 +3090,7 @@ end
         P .= P7
         !isnothing(d7) && (d .= d7)
 
-        shift!(uprev, uprevprev)
+        shift!(uprev, uprev2)
     elseif cache.step == 2
         # increase step count
         cache.step += 1
@@ -3099,7 +3100,7 @@ end
 
         u .= uprev7
 
-        shift!(uprev, uprevprev, uprev3)
+        shift!(uprev, uprev2, uprev3)
     elseif cache.step == 3
         # increase step count
         cache.step += 1
@@ -3109,7 +3110,7 @@ end
 
         u .= u_step3
 
-        shift!(uprev, uprevprev, uprev3, uprev4)
+        shift!(uprev, uprev2, uprev3, uprev4)
     elseif cache.step == 4
         # increase step count
         cache.step += 1
@@ -3119,7 +3120,7 @@ end
 
         u .= u_step4
 
-        shift!(uprev, uprevprev, uprev3, uprev4, uprev5)
+        shift!(uprev, uprev2, uprev3, uprev4, uprev5)
     elseif cache.step == 5
         # increase step count
         cache.step += 1
@@ -3129,7 +3130,7 @@ end
 
         u .= u_step5
 
-        shift!(uprev, uprevprev, uprev3, uprev4, uprev5, uprev6)
+        shift!(uprev, uprev2, uprev3, uprev4, uprev5, uprev6)
     elseif cache.step == 6
         # increase step count
         cache.step += 1
@@ -3139,7 +3140,7 @@ end
 
         u .= u_step6
 
-        shift!(uprev, uprevprev, uprev3, uprev4, uprev5, uprev6, uprev7)
+        shift!(uprev, uprev2, uprev3, uprev4, uprev5, uprev6, uprev7)
     else
         # increase step count
         cache.step += 1
@@ -3150,13 +3151,13 @@ end
 
         P_tup = (P, P2, P3, P4, P5, P6, P7)
         d_tup = (d, d2, d3, d4, d5, d6, d7)
-        u_tup = (uprev, uprevprev, uprev3, uprev4, uprev5, uprev6, uprev7)
+        u_tup = (uprev, uprev2, uprev3, uprev4, uprev5, uprev6, uprev7)
 
         solved = perform_step_MPLM75!(u, P_tup, d_tup, d_tmp, dt, u_tup, σ, linsolve,
                                       integrator.stats, αβ, small_constant)
         solved || return reject_step!(integrator)
 
-        shift!(uprev, uprevprev, uprev3, uprev4, uprev5, uprev6, uprev7)
+        shift!(uprev, uprev2, uprev3, uprev4, uprev5, uprev6, uprev7)
     end
 
     shift!(P, P2, P3, P4, P5, P6, P7)
@@ -3193,8 +3194,8 @@ end
     P3, d3 = evaluate_pds(f, uprev3, p, t - 3 * dts)
     stats.nf += 1
 
-    uprevprev = v[4]
-    P2, d2 = evaluate_pds(f, uprevprev, p, t - 2 * dts)
+    uprev2 = v[4]
+    P2, d2 = evaluate_pds(f, uprev2, p, t - 2 * dts)
     stats.nf += 1
 
     uprev = v[5]
@@ -3208,9 +3209,9 @@ end
     ### second macro step ############################################################
     # substeps 7 - 2*substeps
     for i in 1:(2 * substeps - 6)
-        uprev7, uprev6, uprev5, uprev4, uprev3, uprevprev, uprev = (uprev6, uprev5, uprev4,
-                                                                    uprev3, uprevprev,
-                                                                    uprev, u)
+        uprev7, uprev6, uprev5, uprev4, uprev3, uprev2, uprev = (uprev6, uprev5, uprev4,
+                                                                 uprev3, uprev2,
+                                                                 uprev, u)
         P7, P6, P5, P4, P3, P2 = (P6, P5, P4, P3, P2, P)
         d7, d6, d5, d4, d3, d2 = (d6, d5, d4, d3, d2, d)
 
@@ -3219,7 +3220,7 @@ end
 
         P_tup = (P, P2, P3, P4, P5, P6, P7)
         d_tup = (d, d2, d3, d4, d5, d6, d7)
-        u_tup = (uprev, uprevprev, uprev3, uprev4, uprev5, uprev6, uprev7)
+        u_tup = (uprev, uprev2, uprev3, uprev4, uprev5, uprev6, uprev7)
 
         u, solved = perform_step_MPLM75(P_tup, d_tup, dts, u_tup, linsolve, stats, αβ75,
                                         small_constant)
@@ -3236,9 +3237,9 @@ end
 
     ### third macro step ############################################################
     for _ in 1:substeps
-        uprev7, uprev6, uprev5, uprev4, uprev3, uprevprev, uprev = (uprev6, uprev5, uprev4,
-                                                                    uprev3, uprevprev,
-                                                                    uprev, u)
+        uprev7, uprev6, uprev5, uprev4, uprev3, uprev2, uprev = (uprev6, uprev5, uprev4,
+                                                                 uprev3, uprev2,
+                                                                 uprev, u)
         P7, P6, P5, P4, P3, P2 = (P6, P5, P4, P3, P2, P)
         d7, d6, d5, d4, d3, d2 = (d6, d5, d4, d3, d2, d)
 
@@ -3247,7 +3248,7 @@ end
 
         P_tup = (P, P2, P3, P4, P5, P6, P7)
         d_tup = (d, d2, d3, d4, d5, d6, d7)
-        u_tup = (uprev, uprevprev, uprev3, uprev4, uprev5, uprev6, uprev7)
+        u_tup = (uprev, uprev2, uprev3, uprev4, uprev5, uprev6, uprev7)
 
         u, solved = perform_step_MPLM75(P_tup, d_tup, dts, u_tup, linsolve, stats, αβ75,
                                         small_constant)
@@ -3260,9 +3261,9 @@ end
 
     ### fourth macro step ############################################################
     for _ in 1:substeps
-        uprev7, uprev6, uprev5, uprev4, uprev3, uprevprev, uprev = (uprev6, uprev5, uprev4,
-                                                                    uprev3, uprevprev,
-                                                                    uprev, u)
+        uprev7, uprev6, uprev5, uprev4, uprev3, uprev2, uprev = (uprev6, uprev5, uprev4,
+                                                                 uprev3, uprev2,
+                                                                 uprev, u)
         P7, P6, P5, P4, P3, P2 = (P6, P5, P4, P3, P2, P)
         d7, d6, d5, d4, d3, d2 = (d6, d5, d4, d3, d2, d)
 
@@ -3271,7 +3272,7 @@ end
 
         P_tup = (P, P2, P3, P4, P5, P6, P7)
         d_tup = (d, d2, d3, d4, d5, d6, d7)
-        u_tup = (uprev, uprevprev, uprev3, uprev4, uprev5, uprev6, uprev7)
+        u_tup = (uprev, uprev2, uprev3, uprev4, uprev5, uprev6, uprev7)
 
         u, solved = perform_step_MPLM75(P_tup, d_tup, dts, u_tup, linsolve, stats, αβ75,
                                         small_constant)
@@ -3284,9 +3285,9 @@ end
 
     ### fifth macro step ############################################################
     for _ in 1:substeps
-        uprev7, uprev6, uprev5, uprev4, uprev3, uprevprev, uprev = (uprev6, uprev5, uprev4,
-                                                                    uprev3, uprevprev,
-                                                                    uprev, u)
+        uprev7, uprev6, uprev5, uprev4, uprev3, uprev2, uprev = (uprev6, uprev5, uprev4,
+                                                                 uprev3, uprev2,
+                                                                 uprev, u)
         P7, P6, P5, P4, P3, P2 = (P6, P5, P4, P3, P2, P)
         d7, d6, d5, d4, d3, d2 = (d6, d5, d4, d3, d2, d)
 
@@ -3295,7 +3296,7 @@ end
 
         P_tup = (P, P2, P3, P4, P5, P6, P7)
         d_tup = (d, d2, d3, d4, d5, d6, d7)
-        u_tup = (uprev, uprevprev, uprev3, uprev4, uprev5, uprev6, uprev7)
+        u_tup = (uprev, uprev2, uprev3, uprev4, uprev5, uprev6, uprev7)
 
         u, solved = perform_step_MPLM75(P_tup, d_tup, dts, u_tup, linsolve, stats, αβ75,
                                         small_constant)
@@ -3308,9 +3309,9 @@ end
 
     ### sixth macro step ############################################################
     for _ in 1:substeps
-        uprev7, uprev6, uprev5, uprev4, uprev3, uprevprev, uprev = (uprev6, uprev5, uprev4,
-                                                                    uprev3, uprevprev,
-                                                                    uprev, u)
+        uprev7, uprev6, uprev5, uprev4, uprev3, uprev2, uprev = (uprev6, uprev5, uprev4,
+                                                                 uprev3, uprev2,
+                                                                 uprev, u)
         P7, P6, P5, P4, P3, P2 = (P6, P5, P4, P3, P2, P)
         d7, d6, d5, d4, d3, d2 = (d6, d5, d4, d3, d2, d)
 
@@ -3319,7 +3320,7 @@ end
 
         P_tup = (P, P2, P3, P4, P5, P6, P7)
         d_tup = (d, d2, d3, d4, d5, d6, d7)
-        u_tup = (uprev, uprevprev, uprev3, uprev4, uprev5, uprev6, uprev7)
+        u_tup = (uprev, uprev2, uprev3, uprev4, uprev5, uprev6, uprev7)
 
         u, solved = perform_step_MPLM75(P_tup, d_tup, dts, u_tup, linsolve, stats, αβ75,
                                         small_constant)
@@ -3332,9 +3333,9 @@ end
 
     ### seventh macro step ############################################################
     for _ in 1:substeps
-        uprev7, uprev6, uprev5, uprev4, uprev3, uprevprev, uprev = (uprev6, uprev5, uprev4,
-                                                                    uprev3, uprevprev,
-                                                                    uprev, u)
+        uprev7, uprev6, uprev5, uprev4, uprev3, uprev2, uprev = (uprev6, uprev5, uprev4,
+                                                                 uprev3, uprev2,
+                                                                 uprev, u)
         P7, P6, P5, P4, P3, P2 = (P6, P5, P4, P3, P2, P)
         d7, d6, d5, d4, d3, d2 = (d6, d5, d4, d3, d2, d)
 
@@ -3343,7 +3344,7 @@ end
 
         P_tup = (P, P2, P3, P4, P5, P6, P7)
         d_tup = (d, d2, d3, d4, d5, d6, d7)
-        u_tup = (uprev, uprevprev, uprev3, uprev4, uprev5, uprev6, uprev7)
+        u_tup = (uprev, uprev2, uprev3, uprev4, uprev5, uprev6, uprev7)
 
         u, solved = perform_step_MPLM75(P_tup, d_tup, dts, u_tup, linsolve, stats, αβ75,
                                         small_constant)
@@ -3356,9 +3357,9 @@ end
 
     ### eighth macro step ############################################################
     for _ in 1:substeps
-        uprev7, uprev6, uprev5, uprev4, uprev3, uprevprev, uprev = (uprev6, uprev5, uprev4,
-                                                                    uprev3, uprevprev,
-                                                                    uprev, u)
+        uprev7, uprev6, uprev5, uprev4, uprev3, uprev2, uprev = (uprev6, uprev5, uprev4,
+                                                                 uprev3, uprev2,
+                                                                 uprev, u)
         P7, P6, P5, P4, P3, P2 = (P6, P5, P4, P3, P2, P)
         d7, d6, d5, d4, d3, d2 = (d6, d5, d4, d3, d2, d)
 
@@ -3367,7 +3368,7 @@ end
 
         P_tup = (P, P2, P3, P4, P5, P6, P7)
         d_tup = (d, d2, d3, d4, d5, d6, d7)
-        u_tup = (uprev, uprevprev, uprev3, uprev4, uprev5, uprev6, uprev7)
+        u_tup = (uprev, uprev2, uprev3, uprev4, uprev5, uprev6, uprev7)
 
         u, solved = perform_step_MPLM75(P_tup, d_tup, dts, u_tup, linsolve, stats, αβ75,
                                         small_constant)
@@ -3380,9 +3381,9 @@ end
 
     ### ninth macro step ############################################################
     for _ in 1:substeps
-        uprev7, uprev6, uprev5, uprev4, uprev3, uprevprev, uprev = (uprev6, uprev5, uprev4,
-                                                                    uprev3, uprevprev,
-                                                                    uprev, u)
+        uprev7, uprev6, uprev5, uprev4, uprev3, uprev2, uprev = (uprev6, uprev5, uprev4,
+                                                                 uprev3, uprev2,
+                                                                 uprev, u)
         P7, P6, P5, P4, P3, P2 = (P6, P5, P4, P3, P2, P)
         d7, d6, d5, d4, d3, d2 = (d6, d5, d4, d3, d2, d)
 
@@ -3391,7 +3392,7 @@ end
 
         P_tup = (P, P2, P3, P4, P5, P6, P7)
         d_tup = (d, d2, d3, d4, d5, d6, d7)
-        u_tup = (uprev, uprevprev, uprev3, uprev4, uprev5, uprev6, uprev7)
+        u_tup = (uprev, uprev2, uprev3, uprev4, uprev5, uprev6, uprev7)
 
         u, solved = perform_step_MPLM75(P_tup, d_tup, dts, u_tup, linsolve, stats, αβ75,
                                         small_constant)
@@ -3492,14 +3493,14 @@ end
                                       small_constant)
     P, P2, P3, P4, P5, P6, P7, P8, P9, P10 = P_tup
     d, d2, d3, d4, d5, d6, d7, d8, d9, d10 = d_tup
-    uprev, uprevprev, uprev3, uprev4, uprev5, uprev6, uprev7, uprev8, uprev9, uprev10 = u_tup
+    uprev, uprev2, uprev3, uprev4, uprev5, uprev6, uprev7, uprev8, uprev9, uprev10 = u_tup
     α10, β1, β4, β5, β8, β9, β10 = αβ
 
     # σ approximations 
     σ, solved = sigma_approx_1(uprev, P, d, dt, linsolve, stats, small_constant)
     solved || return uprev, solved
 
-    σ, solved = sigma_approx_2(σ, uprevprev, P, d, dt, linsolve, stats, small_constant)
+    σ, solved = sigma_approx_2(σ, uprev2, P, d, dt, linsolve, stats, small_constant)
     solved || return uprev, solved
 
     σ, solved = sigma_approx_3(σ, uprev, uprev3, P_tup, d_tup, dt, linsolve, stats,
@@ -3526,14 +3527,14 @@ end
                                        stats, αβ, small_constant)
     P, P2, P3, P4, P5, P6, P7, P8, P9, P10 = P_tup
     d, d2, d3, d4, d5, d6, d7, d8, d9, d10 = d_tup
-    uprev, uprevprev, uprev3, uprev4, uprev5, uprev6, uprev7, uprev8, uprev9, uprev10 = u_tup
+    uprev, uprev2, uprev3, uprev4, uprev5, uprev6, uprev7, uprev8, uprev9, uprev10 = u_tup
     α10, β1, β4, β5, β8, β9, β10 = αβ
 
     # σ approximations
     solved = sigma_approx_1!(σ, uprev, P, d, dt, linsolve, stats, small_constant)
     solved || return solved
 
-    solved = sigma_approx_2!(σ, uprevprev, P, d, dt, linsolve, stats, small_constant)
+    solved = sigma_approx_2!(σ, uprev2, P, d, dt, linsolve, stats, small_constant)
     solved || return solved
 
     solved = sigma_approx_3!(σ, uprev, uprev3, P_tup, d_tup, d_tmp, dt, linsolve, stats,
@@ -3561,8 +3562,8 @@ end
 end
 
 @muladd function perform_step!(integrator, cache::MPLM106oopCache, repeat_step = false)
-    (; alg, t, dt, uprev, uprev2, f, p) = integrator
-    (; uprevprev, uprev3, uprev4, uprev5, uprev6, uprev7, uprev8, uprev9, uprev10,
+    (; alg, t, dt, uprev, f, p) = integrator
+    (; uprev2, uprev3, uprev4, uprev5, uprev6, uprev7, uprev8, uprev9, uprev10,
     P2, P3, P4, P5, P6, P7, P8, P9, P10, d2, d3, d4, d5, d6, d7, d8, d9, d10,
     αβ, small_constant) = cache
 
@@ -3584,7 +3585,7 @@ end
 
         u = v[1]
 
-        cache.uprevprev = uprev
+        cache.uprev2 = uprev
 
         # we use uprev3 as temporary storage for the value of u needed in step 2.
         cache.uprev3 = v[2]
@@ -3612,7 +3613,7 @@ end
 
         u = cache.uprev3
 
-        cache.uprev3, cache.uprevprev = (uprevprev, uprev)
+        cache.uprev3, cache.uprev2 = (uprev2, uprev)
     elseif cache.step == 3
         # increase step count
         cache.step += 1
@@ -3622,7 +3623,7 @@ end
 
         u = cache.uprev4
 
-        cache.uprev4, cache.uprev3, cache.uprevprev = (uprev3, uprevprev, uprev)
+        cache.uprev4, cache.uprev3, cache.uprev2 = (uprev3, uprev2, uprev)
     elseif cache.step == 4
         # increase step count
         cache.step += 1
@@ -3632,8 +3633,8 @@ end
 
         u = cache.uprev5
 
-        cache.uprev5, cache.uprev4, cache.uprev3, cache.uprevprev = (uprev4, uprev3,
-                                                                     uprevprev, uprev)
+        cache.uprev5, cache.uprev4, cache.uprev3, cache.uprev2 = (uprev4, uprev3,
+                                                                  uprev2, uprev)
     elseif cache.step == 5
         # increase step count
         cache.step += 1
@@ -3643,11 +3644,11 @@ end
 
         u = cache.uprev6
 
-        cache.uprev6, cache.uprev5, cache.uprev4, cache.uprev3, cache.uprevprev = (uprev5,
-                                                                                   uprev4,
-                                                                                   uprev3,
-                                                                                   uprevprev,
-                                                                                   uprev)
+        cache.uprev6, cache.uprev5, cache.uprev4, cache.uprev3, cache.uprev2 = (uprev5,
+                                                                                uprev4,
+                                                                                uprev3,
+                                                                                uprev2,
+                                                                                uprev)
     elseif cache.step == 6
         # increase step count
         cache.step += 1
@@ -3658,12 +3659,12 @@ end
         u = cache.uprev7
 
         cache.uprev7, cache.uprev6, cache.uprev5, cache.uprev4, cache.uprev3,
-        cache.uprevprev = (uprev6,
-                           uprev5,
-                           uprev4,
-                           uprev3,
-                           uprevprev,
-                           uprev)
+        cache.uprev2 = (uprev6,
+                        uprev5,
+                        uprev4,
+                        uprev3,
+                        uprev2,
+                        uprev)
     elseif cache.step == 7
         # increase step count
         cache.step += 1
@@ -3674,13 +3675,13 @@ end
         u = cache.uprev8
 
         cache.uprev8, cache.uprev7, cache.uprev6, cache.uprev5, cache.uprev4, cache.uprev3,
-        cache.uprevprev = (uprev7,
-                           uprev6,
-                           uprev5,
-                           uprev4,
-                           uprev3,
-                           uprevprev,
-                           uprev)
+        cache.uprev2 = (uprev7,
+                        uprev6,
+                        uprev5,
+                        uprev4,
+                        uprev3,
+                        uprev2,
+                        uprev)
     elseif cache.step == 8
         # increase step count
         cache.step += 1
@@ -3691,14 +3692,14 @@ end
         u = cache.uprev9
 
         cache.uprev9, cache.uprev8, cache.uprev7, cache.uprev6, cache.uprev5, cache.uprev4,
-        cache.uprev3, cache.uprevprev = (uprev8,
-                                         uprev7,
-                                         uprev6,
-                                         uprev5,
-                                         uprev4,
-                                         uprev3,
-                                         uprevprev,
-                                         uprev)
+        cache.uprev3, cache.uprev2 = (uprev8,
+                                      uprev7,
+                                      uprev6,
+                                      uprev5,
+                                      uprev4,
+                                      uprev3,
+                                      uprev2,
+                                      uprev)
     elseif cache.step == 9
         # increase step count
         cache.step += 1
@@ -3709,15 +3710,15 @@ end
         u = cache.uprev10
 
         cache.uprev10, cache.uprev9, cache.uprev8, cache.uprev7, cache.uprev6, cache.uprev5,
-        cache.uprev4, cache.uprev3, cache.uprevprev = (uprev9,
-                                                       uprev8,
-                                                       uprev7,
-                                                       uprev6,
-                                                       uprev5,
-                                                       uprev4,
-                                                       uprev3,
-                                                       uprevprev,
-                                                       uprev)
+        cache.uprev4, cache.uprev3, cache.uprev2 = (uprev9,
+                                                    uprev8,
+                                                    uprev7,
+                                                    uprev6,
+                                                    uprev5,
+                                                    uprev4,
+                                                    uprev3,
+                                                    uprev2,
+                                                    uprev)
     else
 
         # evaluate production matrix
@@ -3726,7 +3727,7 @@ end
 
         P_tup = (P, P2, P3, P4, P5, P6, P7, P8, P9, P10)
         d_tup = (d, d2, d3, d4, d5, d6, d7, d8, d9, d10)
-        u_tup = (uprev, uprevprev, uprev3, uprev4, uprev5, uprev6, uprev7, uprev8, uprev9,
+        u_tup = (uprev, uprev2, uprev3, uprev4, uprev5, uprev6, uprev7, uprev8, uprev9,
                  uprev10)
 
         u, solved = perform_step_MPLM106(P_tup, d_tup, dt, u_tup, alg.linsolve,
@@ -3734,9 +3735,9 @@ end
         solved || return reject_step!(integrator)
 
         cache.uprev10, cache.uprev9, cache.uprev8, cache.uprev7, cache.uprev6, cache.uprev5,
-        cache.uprev4, cache.uprev3, cache.uprevprev = (uprev9, uprev8, uprev7, uprev6,
-                                                       uprev5, uprev4, uprev3, uprevprev,
-                                                       uprev)
+        cache.uprev4, cache.uprev3, cache.uprev2 = (uprev9, uprev8, uprev7, uprev6,
+                                                    uprev5, uprev4, uprev3, uprev2,
+                                                    uprev)
     end
 
     integrator.u = u
@@ -3764,8 +3765,8 @@ end
 end
 
 @muladd function perform_step!(integrator, cache::MPLM106Cache, repeat_step = false)
-    (; alg, t, dt, uprev, uprev2, u, f, p) = integrator
-    (; uprevprev, uprev3, uprev4, uprev5, uprev6, uprev7, uprev8, uprev9, uprev10,
+    (; alg, t, dt, uprev, u, f, p) = integrator
+    (; uprev2, uprev3, uprev4, uprev5, uprev6, uprev7, uprev8, uprev9, uprev10,
     u_step4, u_step5, u_step6, u_step7, u_step8, u_step9, P, P2, P3, P4, P5, P6, P7, P8, P9, P10,
     d, d2, d3, d4, d5, d6, d7, d8, d9, d10, d_tmp, σ, αβ, small_constant, linsolve) = cache
 
@@ -3784,7 +3785,7 @@ end
         !isnothing(d) && (d10 .= d)
 
         # create local aliases (references) to reuse history vectors as sub-step buffers
-        vprev = uprevprev
+        vprev = uprev2
         vprev2 = uprev3
         vprev3 = uprev4
         vprev4 = uprev5
@@ -3818,7 +3819,7 @@ end
         P .= P10
         !isnothing(d10) && (d .= d10)
 
-        shift!(uprev, uprevprev)
+        shift!(uprev, uprev2)
     elseif cache.step == 2
         # increase step count
         cache.step += 1
@@ -3828,7 +3829,7 @@ end
 
         u .= uprev10
 
-        shift!(uprev, uprevprev, uprev3)
+        shift!(uprev, uprev2, uprev3)
     elseif cache.step == 3
         # increase step count
         cache.step += 1
@@ -3838,7 +3839,7 @@ end
 
         u .= uprev9
 
-        shift!(uprev, uprevprev, uprev3, uprev4)
+        shift!(uprev, uprev2, uprev3, uprev4)
     elseif cache.step == 4
         # increase step count
         cache.step += 1
@@ -3848,7 +3849,7 @@ end
 
         u .= u_step4
 
-        shift!(uprev, uprevprev, uprev3, uprev4, uprev5)
+        shift!(uprev, uprev2, uprev3, uprev4, uprev5)
     elseif cache.step == 5
         # increase step count
         cache.step += 1
@@ -3858,7 +3859,7 @@ end
 
         u .= u_step5
 
-        shift!(uprev, uprevprev, uprev3, uprev4, uprev5, uprev6)
+        shift!(uprev, uprev2, uprev3, uprev4, uprev5, uprev6)
     elseif cache.step == 6
         # increase step count
         cache.step += 1
@@ -3868,7 +3869,7 @@ end
 
         u .= u_step6
 
-        shift!(uprev, uprevprev, uprev3, uprev4, uprev5, uprev6, uprev7)
+        shift!(uprev, uprev2, uprev3, uprev4, uprev5, uprev6, uprev7)
     elseif cache.step == 7
         # increase step count
         cache.step += 1
@@ -3878,7 +3879,7 @@ end
 
         u .= u_step7
 
-        shift!(uprev, uprevprev, uprev3, uprev4, uprev5, uprev6, uprev7, uprev8)
+        shift!(uprev, uprev2, uprev3, uprev4, uprev5, uprev6, uprev7, uprev8)
     elseif cache.step == 8
         # increase step count
         cache.step += 1
@@ -3888,7 +3889,7 @@ end
 
         u .= u_step8
 
-        shift!(uprev, uprevprev, uprev3, uprev4, uprev5, uprev6, uprev7, uprev8, uprev9)
+        shift!(uprev, uprev2, uprev3, uprev4, uprev5, uprev6, uprev7, uprev8, uprev9)
     elseif cache.step == 9
         # increase step count
         cache.step += 1
@@ -3898,7 +3899,7 @@ end
 
         u .= u_step9
 
-        shift!(uprev, uprevprev, uprev3, uprev4, uprev5, uprev6, uprev7, uprev8, uprev9,
+        shift!(uprev, uprev2, uprev3, uprev4, uprev5, uprev6, uprev7, uprev8, uprev9,
                uprev10)
     else
         # increase step count
@@ -3910,7 +3911,7 @@ end
 
         P_tup = (P, P2, P3, P4, P5, P6, P7, P8, P9, P10)
         d_tup = (d, d2, d3, d4, d5, d6, d7, d8, d9, d10)
-        u_tup = (uprev, uprevprev, uprev3, uprev4, uprev5, uprev6, uprev7, uprev8, uprev9,
+        u_tup = (uprev, uprev2, uprev3, uprev4, uprev5, uprev6, uprev7, uprev8, uprev9,
                  uprev10)
 
         solved = perform_step_MPLM106!(u, P_tup, d_tup, d_tmp, dt, u_tup, σ, linsolve,
