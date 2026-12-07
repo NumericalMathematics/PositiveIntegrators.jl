@@ -2477,7 +2477,6 @@ end
         integrator.stats.nf += 1
 
         u = cache.uprev3
-        #u = f.analytic(u,p,t+dt)
 
         cache.uprev3, cache.uprev2 = (uprev2, uprev)
     elseif cache.step == 3
@@ -2498,7 +2497,6 @@ end
         integrator.stats.nf += 1
 
         u = cache.uprev5
-        #u = f.analytic(u,p,t+dt)
 
         cache.uprev5, cache.uprev4, cache.uprev3, cache.uprev2 = (uprev4, uprev3,
                                                                   uprev2, uprev)
