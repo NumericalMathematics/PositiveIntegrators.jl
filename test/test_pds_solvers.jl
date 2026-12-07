@@ -1181,13 +1181,17 @@ end
             prob = ConservativePDSProblem((u, p, t) -> [0 0; p*u[1] 0], u0p, (0.0, 1.0),
                                           p)
         end
-        sol = solve(prob, alg; dt, adaptive = false)
+        # use enough steps to reach the multistep phase of the MPLM schemes
+        dt_alg = alg isa Union{MPLM22, MPLM33, MPLM43, MPLM54, MPLM75, MPLM106} ? dt / 4 :
+                 dt
+        sol = solve(prob, alg; dt = dt_alg, adaptive = false)
         @test SciMLBase.successful_retcode(sol)
         return sol.u[end][2]
     end
 
     algs = (MPE(), MPRK22(0.5), MPRK22(1.0), MPRKO22(1.0, 0.75), MPRK43I(1.0, 0.5),
-            MPRK43II(0.5), SSPMPRK22(0.5, 1.0), SSPMPRK43(), MPDeC(2), MPDeC(4))
+            MPRK43II(0.5), SSPMPRK22(0.5, 1.0), SSPMPRK43(), MPDeC(2), MPDeC(4),
+            MPLM22(), MPLM33(), MPLM43(), MPLM54(), MPLM75(), MPLM106())
     @testset "$alg, static = $static, inplace = $inplace" for alg in algs,
                                                               (static, inplace) in ((false,
                                                                                      false),
@@ -1217,6 +1221,18 @@ end
             fd = (final_value(alg, 1 + h; static, inplace) -
                   final_value(alg, 1 - h; static, inplace)) / (2 * h)
             @test isapprox(derivative, fd; rtol = 1.0e-6)
+        end
+    end
+
+    # types of the small constants and coefficients in the caches of the MPLM schemes
+    @testset "Primal types, $alg" for alg in (MPLM22(), MPLM33(), MPLM43(), MPLM54(),
+                                              MPLM75(), MPLM106())
+        for P in ((u, p, t) -> [0 0; u[1] 0],
+                  (P, u, p, t) -> (fill!(P, zero(eltype(P))); P[2, 1] = u[1]; nothing))
+            prob = ConservativePDSProblem(P, Dual.(u0, 1.0), (0.0, 1.0))
+            cache = init(prob, alg; dt, adaptive = false).cache
+            @test cache.small_constant isa Float64
+            alg isa MPLM22 || @test eltype(cache.αβ) === Float64
         end
     end
 end
@@ -1255,13 +1271,16 @@ end
             prob = ConservativePDSProblem(prod_ip!, u0, tspan;
                                           p_prototype = sparse(ones(T, 2, 2)))
         end
-        sol = solve(prob, alg; dt = 0.1, adaptive = false)
+        # use enough steps to reach the multistep phase of the MPLM schemes
+        dt = alg isa Union{MPLM22, MPLM33, MPLM43, MPLM54, MPLM75, MPLM106} ? 0.0625 : 0.1
+        sol = solve(prob, alg; dt, adaptive = false)
         @test SciMLBase.successful_retcode(sol)
         return Vector(sol.u[end])
     end
 
     algs = (MPE(), MPRK22(1.0), MPRKO22(1.0, 0.75), MPRK43I(1.0, 0.5), MPRK43II(0.5),
-            SSPMPRK43(), MPDeC(3))
+            SSPMPRK43(), MPDeC(3), MPLM22(), MPLM33(), MPLM43(), MPLM54(), MPLM75(),
+            MPLM106())
     @testset "$alg, $kind" for alg in algs,
                                kind in (:oop, :static, :dense, :tridiagonal, :sparse)
 
@@ -1325,7 +1344,16 @@ end
     @testset "$alg" for alg in (MPE(; linsolve = nothing),
                                 MPRK22(1.0; linsolve = nothing),
                                 SSPMPRK43(; linsolve = nothing),
-                                MPDeC(3; linsolve = nothing))
+                                MPDeC(3; linsolve = nothing),
+                                MPLM22(; linsolve = nothing),
+                                MPLM33(; linsolve = nothing),
+                                MPLM43(; linsolve = nothing),
+                                MPLM54(; linsolve = nothing),
+                                MPLM75(; linsolve = nothing),
+                                MPLM106(; linsolve = nothing))
+        integrator = init(prob, alg; dt = 0.25, adaptive = false)
+        @test integrator.cache.linsolve.alg isa LUFactorization
+
         sol = solve(prob, alg; dt = 0.25, adaptive = false)
         @test sol.retcode == SciMLBase.ReturnCode.ConvergenceFailure
         @test sol.t[end] <= 0.5

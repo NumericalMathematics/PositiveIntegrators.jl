@@ -104,10 +104,11 @@ function alg_cache(alg::MPLM22, u, rate_prototype, ::Type{uEltypeNoUnits},
                    dt, reltol, p, calck,
                    ::Val{false},
                    verbose) where {uEltypeNoUnits, uBottomEltypeNoUnits, tTypeNoUnits}
+    T = primal_type(uEltypeNoUnits)
     if !(f isa PDSFunction || f isa ConservativePDSFunction)
         throw(ArgumentError("MPLM22 can only be applied to production-destruction systems"))
     end
-    MPLM22oopCache(u, 1, alg.small_constant_function(uEltypeNoUnits), dt)
+    MPLM22oopCache(u, 1, alg.small_constant_function(T), dt)
 end
 
 # In-place
@@ -116,10 +117,11 @@ function alg_cache(alg::MPLM22, u, rate_prototype, ::Type{uEltypeNoUnits},
                    uprev, uprev2, f, t, dt, reltol, p, calck,
                    ::Val{true},
                    verbose) where {uEltypeNoUnits, uBottomEltypeNoUnits, tTypeNoUnits}
+    T = primal_type(uEltypeNoUnits)
     uprev2 = zero(u)
 
     step = 1
-    small_constant = alg.small_constant_function(uEltypeNoUnits)
+    small_constant = alg.small_constant_function(T)
     tmp = zero(u)
     P = p_prototype(u, f)
     # We use P2 to store the last evaluation of the PDS
@@ -129,7 +131,7 @@ function alg_cache(alg::MPLM22, u, rate_prototype, ::Type{uEltypeNoUnits},
 
     if f isa ConservativePDSFunction
         linprob = LinearProblem(P2, _vec(tmp))
-        linsolve = init(linprob, alg.linsolve,
+        linsolve = init(linprob, linsolve_algorithm(alg.linsolve, linprob.A),
                         alias = LinearSolve.LinearAliasSpecifier(; alias_A = true,
                                                                  alias_b = true),
                         assumptions = LinearSolve.OperatorAssumptions(true))
@@ -138,7 +140,7 @@ function alg_cache(alg::MPLM22, u, rate_prototype, ::Type{uEltypeNoUnits},
                     linsolve, dt)
     elseif f isa PDSFunction
         linprob = LinearProblem(P2, _vec(tmp))
-        linsolve = init(linprob, alg.linsolve,
+        linsolve = init(linprob, linsolve_algorithm(alg.linsolve, linprob.A),
                         alias = LinearSolve.LinearAliasSpecifier(; alias_A = true,
                                                                  alias_b = true),
                         assumptions = LinearSolve.OperatorAssumptions(true))
@@ -253,16 +255,17 @@ function alg_cache(alg::MPLM33, u, rate_prototype, ::Type{uEltypeNoUnits},
                    dt, reltol, p, calck,
                    ::Val{false},
                    verbose) where {uEltypeNoUnits, uBottomEltypeNoUnits, tTypeNoUnits}
+    T = primal_type(uEltypeNoUnits)
     if !(f isa PDSFunction || f isa ConservativePDSFunction)
         throw(ArgumentError("MPLM33 can only be applied to production-destruction systems"))
     end
-    αβ = get_constant_parameters(alg, uEltypeNoUnits)
+    αβ = get_constant_parameters(alg, T)
 
     # This evaluation only determines the types of P and d. Therefore, it is not counted
     # in `stats.nf`.
     P, d = evaluate_pds(f, u, p, t)
 
-    MPLM33oopCache(u, u, P, P, d, d, αβ, 1, alg.small_constant_function(uEltypeNoUnits), dt)
+    MPLM33oopCache(u, u, P, P, d, d, αβ, 1, alg.small_constant_function(T), dt)
 end
 
 @cache mutable struct MPLM33Cache{uType, dType, T, PType, F, TabType, tType} <:
@@ -291,11 +294,12 @@ function alg_cache(alg::MPLM33, u, rate_prototype, ::Type{uEltypeNoUnits},
                    uprev, uprev2, f, t, dt, reltol, p, calck,
                    ::Val{true},
                    verbose) where {uEltypeNoUnits, uBottomEltypeNoUnits, tTypeNoUnits}
+    T = primal_type(uEltypeNoUnits)
     uprev2 = zero(u)
     uprev3 = zero(u)
     v = zero(u)
     step = 1
-    small_constant = alg.small_constant_function(uEltypeNoUnits)
+    small_constant = alg.small_constant_function(T)
     b = zero(u)
     P = p_prototype(u, f)
     P2 = p_prototype(u, f)
@@ -304,11 +308,11 @@ function alg_cache(alg::MPLM33, u, rate_prototype, ::Type{uEltypeNoUnits},
     σ = zero(u)
 
     # MPLM33 coefficients 
-    αβ = get_constant_parameters(alg, uEltypeNoUnits)
+    αβ = get_constant_parameters(alg, T)
 
     if f isa ConservativePDSFunction
         linprob = LinearProblem(A, _vec(b))
-        linsolve = init(linprob, alg.linsolve,
+        linsolve = init(linprob, linsolve_algorithm(alg.linsolve, linprob.A),
                         alias = LinearSolve.LinearAliasSpecifier(; alias_A = true,
                                                                  alias_b = true),
                         assumptions = LinearSolve.OperatorAssumptions(true))
@@ -318,7 +322,7 @@ function alg_cache(alg::MPLM33, u, rate_prototype, ::Type{uEltypeNoUnits},
                     linsolve, αβ, dt)
     elseif f isa PDSFunction
         linprob = LinearProblem(A, _vec(b))
-        linsolve = init(linprob, alg.linsolve,
+        linsolve = init(linprob, linsolve_algorithm(alg.linsolve, linprob.A),
                         alias = LinearSolve.LinearAliasSpecifier(; alias_A = true,
                                                                  alias_b = true),
                         assumptions = LinearSolve.OperatorAssumptions(true))
@@ -463,6 +467,7 @@ function alg_cache(alg::MPLM43, u, rate_prototype, ::Type{uEltypeNoUnits},
                    dt, reltol, p, calck,
                    ::Val{false},
                    verbose) where {uEltypeNoUnits, uBottomEltypeNoUnits, tTypeNoUnits}
+    T = primal_type(uEltypeNoUnits)
     if !(f isa PDSFunction || f isa ConservativePDSFunction)
         throw(ArgumentError("MPLM43 can only be applied to production-destruction systems"))
     end
@@ -471,9 +476,9 @@ function alg_cache(alg::MPLM43, u, rate_prototype, ::Type{uEltypeNoUnits},
     # in `stats.nf`.
     P, d = evaluate_pds(f, u, p, t)
 
-    αβ = get_constant_parameters(alg, uEltypeNoUnits)
+    αβ = get_constant_parameters(alg, T)
     MPLM43oopCache(u, u, u, P, P, P, d, d, d, αβ, 1,
-                   alg.small_constant_function(uEltypeNoUnits), dt)
+                   alg.small_constant_function(T), dt)
 end
 
 function alg_cache(alg::MPLM43, u, rate_prototype, ::Type{uEltypeNoUnits},
@@ -481,13 +486,14 @@ function alg_cache(alg::MPLM43, u, rate_prototype, ::Type{uEltypeNoUnits},
                    uprev, uprev2, f, t, dt, reltol, p, calck,
                    ::Val{true},
                    verbose) where {uEltypeNoUnits, uBottomEltypeNoUnits, tTypeNoUnits}
+    T = primal_type(uEltypeNoUnits)
     uprev2 = zero(u)
     uprev3 = zero(u)
     uprev4 = zero(u)
     u_step2 = zero(u)
     u_step3 = zero(u)
     step = 1
-    small_constant = alg.small_constant_function(uEltypeNoUnits)
+    small_constant = alg.small_constant_function(T)
     b = zero(u)
     P = p_prototype(u, f)
     P2 = p_prototype(u, f)
@@ -497,11 +503,11 @@ function alg_cache(alg::MPLM43, u, rate_prototype, ::Type{uEltypeNoUnits},
     σ = zero(u)
 
     # MPLM43 coefficients 
-    αβ = get_constant_parameters(alg, uEltypeNoUnits)
+    αβ = get_constant_parameters(alg, T)
 
     if f isa ConservativePDSFunction
         linprob = LinearProblem(A, _vec(b))
-        linsolve = init(linprob, alg.linsolve,
+        linsolve = init(linprob, linsolve_algorithm(alg.linsolve, linprob.A),
                         alias = LinearSolve.LinearAliasSpecifier(; alias_A = true,
                                                                  alias_b = true),
                         assumptions = LinearSolve.OperatorAssumptions(true))
@@ -512,7 +518,7 @@ function alg_cache(alg::MPLM43, u, rate_prototype, ::Type{uEltypeNoUnits},
                     linsolve, αβ, dt)
     elseif f isa PDSFunction
         linprob = LinearProblem(A, _vec(b))
-        linsolve = init(linprob, alg.linsolve,
+        linsolve = init(linprob, linsolve_algorithm(alg.linsolve, linprob.A),
                         alias = LinearSolve.LinearAliasSpecifier(; alias_A = true,
                                                                  alias_b = true),
                         assumptions = LinearSolve.OperatorAssumptions(true))
@@ -666,6 +672,7 @@ function alg_cache(alg::MPLM54, u, rate_prototype, ::Type{uEltypeNoUnits},
                    dt, reltol, p, calck,
                    ::Val{false},
                    verbose) where {uEltypeNoUnits, uBottomEltypeNoUnits, tTypeNoUnits}
+    T = primal_type(uEltypeNoUnits)
     if !(f isa PDSFunction || f isa ConservativePDSFunction)
         throw(ArgumentError("MPLM54 can only be applied to production-destruction systems"))
     end
@@ -674,10 +681,10 @@ function alg_cache(alg::MPLM54, u, rate_prototype, ::Type{uEltypeNoUnits},
     # in `stats.nf`.
     P, d = evaluate_pds(f, u, p, t)
 
-    αβ = get_constant_parameters(alg, uEltypeNoUnits)
+    αβ = get_constant_parameters(alg, T)
 
     MPLM54oopCache(u, u, u, u, P, P, P, P, d, d, d, d, αβ, 1,
-                   alg.small_constant_function(uEltypeNoUnits), dt)
+                   alg.small_constant_function(T), dt)
 end
 
 function alg_cache(alg::MPLM54, u, rate_prototype, ::Type{uEltypeNoUnits},
@@ -685,6 +692,7 @@ function alg_cache(alg::MPLM54, u, rate_prototype, ::Type{uEltypeNoUnits},
                    uprev, uprev2, f, t, dt, reltol, p, calck,
                    ::Val{true},
                    verbose) where {uEltypeNoUnits, uBottomEltypeNoUnits, tTypeNoUnits}
+    T = primal_type(uEltypeNoUnits)
     uprev2 = zero(u)
     uprev3 = zero(u)
     uprev4 = zero(u)
@@ -693,7 +701,7 @@ function alg_cache(alg::MPLM54, u, rate_prototype, ::Type{uEltypeNoUnits},
     u_step3 = zero(u)
     u_step4 = zero(u)
     step = 1
-    small_constant = alg.small_constant_function(uEltypeNoUnits)
+    small_constant = alg.small_constant_function(T)
     b = zero(u)
     P = p_prototype(u, f)
     P2 = p_prototype(u, f)
@@ -704,11 +712,11 @@ function alg_cache(alg::MPLM54, u, rate_prototype, ::Type{uEltypeNoUnits},
     σ = zero(u)
 
     # MPLM54 coefficients
-    αβ = get_constant_parameters(alg, uEltypeNoUnits)
+    αβ = get_constant_parameters(alg, T)
 
     if f isa ConservativePDSFunction
         linprob = LinearProblem(A, _vec(b))
-        linsolve = init(linprob, alg.linsolve,
+        linsolve = init(linprob, linsolve_algorithm(alg.linsolve, linprob.A),
                         alias = LinearSolve.LinearAliasSpecifier(; alias_A = true,
                                                                  alias_b = true),
                         assumptions = LinearSolve.OperatorAssumptions(true))
@@ -720,7 +728,7 @@ function alg_cache(alg::MPLM54, u, rate_prototype, ::Type{uEltypeNoUnits},
                     linsolve, αβ, dt)
     elseif f isa PDSFunction
         linprob = LinearProblem(A, _vec(b))
-        linsolve = init(linprob, alg.linsolve,
+        linsolve = init(linprob, linsolve_algorithm(alg.linsolve, linprob.A),
                         alias = LinearSolve.LinearAliasSpecifier(; alias_A = true,
                                                                  alias_b = true),
                         assumptions = LinearSolve.OperatorAssumptions(true))
@@ -890,6 +898,7 @@ function alg_cache(alg::MPLM75, u, rate_prototype, ::Type{uEltypeNoUnits},
                    dt, reltol, p, calck,
                    ::Val{false},
                    verbose) where {uEltypeNoUnits, uBottomEltypeNoUnits, tTypeNoUnits}
+    T = primal_type(uEltypeNoUnits)
     if !(f isa PDSFunction || f isa ConservativePDSFunction)
         throw(ArgumentError("MPLM75 can only be applied to production-destruction systems"))
     end
@@ -898,9 +907,9 @@ function alg_cache(alg::MPLM75, u, rate_prototype, ::Type{uEltypeNoUnits},
     # in `stats.nf`.
     P, d = evaluate_pds(f, u, p, t)
 
-    αβ = get_constant_parameters(alg, uEltypeNoUnits)
+    αβ = get_constant_parameters(alg, T)
     MPLM75oopCache(u, u, u, u, u, u, P, P, P, P, P, P,
-                   d, d, d, d, d, d, αβ, 1, alg.small_constant_function(uEltypeNoUnits), dt)
+                   d, d, d, d, d, d, αβ, 1, alg.small_constant_function(T), dt)
 end
 
 function alg_cache(alg::MPLM75, u, rate_prototype, ::Type{uEltypeNoUnits},
@@ -908,6 +917,7 @@ function alg_cache(alg::MPLM75, u, rate_prototype, ::Type{uEltypeNoUnits},
                    uprev, uprev2, f, t, dt, reltol, p, calck,
                    ::Val{true},
                    verbose) where {uEltypeNoUnits, uBottomEltypeNoUnits, tTypeNoUnits}
+    T = primal_type(uEltypeNoUnits)
     uprev2 = zero(u)
     uprev3 = zero(u)
     uprev4 = zero(u)
@@ -919,7 +929,7 @@ function alg_cache(alg::MPLM75, u, rate_prototype, ::Type{uEltypeNoUnits},
     u_step5 = zero(u)
     u_step6 = zero(u)
     step = 1
-    small_constant = alg.small_constant_function(uEltypeNoUnits)
+    small_constant = alg.small_constant_function(T)
     b = zero(u)
     P = p_prototype(u, f)
     P2 = p_prototype(u, f)
@@ -932,11 +942,11 @@ function alg_cache(alg::MPLM75, u, rate_prototype, ::Type{uEltypeNoUnits},
     σ = zero(u)
 
     # MPLM75 coefficients
-    αβ = get_constant_parameters(alg, uEltypeNoUnits)
+    αβ = get_constant_parameters(alg, T)
 
     if f isa ConservativePDSFunction
         linprob = LinearProblem(A, _vec(b))
-        linsolve = init(linprob, alg.linsolve,
+        linsolve = init(linprob, linsolve_algorithm(alg.linsolve, linprob.A),
                         alias = LinearSolve.LinearAliasSpecifier(; alias_A = true,
                                                                  alias_b = true),
                         assumptions = LinearSolve.OperatorAssumptions(true))
@@ -949,7 +959,7 @@ function alg_cache(alg::MPLM75, u, rate_prototype, ::Type{uEltypeNoUnits},
                     linsolve, αβ, dt)
     elseif f isa PDSFunction
         linprob = LinearProblem(A, _vec(b))
-        linsolve = init(linprob, alg.linsolve,
+        linsolve = init(linprob, linsolve_algorithm(alg.linsolve, linprob.A),
                         alias = LinearSolve.LinearAliasSpecifier(; alias_A = true,
                                                                  alias_b = true),
                         assumptions = LinearSolve.OperatorAssumptions(true))
@@ -1143,6 +1153,7 @@ function alg_cache(alg::MPLM106, u, rate_prototype, ::Type{uEltypeNoUnits},
                    dt, reltol, p, calck,
                    ::Val{false},
                    verbose) where {uEltypeNoUnits, uBottomEltypeNoUnits, tTypeNoUnits}
+    T = primal_type(uEltypeNoUnits)
     if !(f isa PDSFunction || f isa ConservativePDSFunction)
         throw(ArgumentError("MPLM106 can only be applied to production-destruction systems"))
     end
@@ -1151,11 +1162,11 @@ function alg_cache(alg::MPLM106, u, rate_prototype, ::Type{uEltypeNoUnits},
     # in `stats.nf`.
     P, d = evaluate_pds(f, u, p, t)
 
-    αβ = get_constant_parameters(alg, uEltypeNoUnits)
+    αβ = get_constant_parameters(alg, T)
     MPLM106oopCache(u, u, u, u, u, u, u, u, u,
                     P, P, P, P, P, P, P, P, P,
                     d, d, d, d, d, d, d, d, d,
-                    αβ, 1, alg.small_constant_function(uEltypeNoUnits), dt)
+                    αβ, 1, alg.small_constant_function(T), dt)
 end
 
 function alg_cache(alg::MPLM106, u, rate_prototype, ::Type{uEltypeNoUnits},
@@ -1163,6 +1174,7 @@ function alg_cache(alg::MPLM106, u, rate_prototype, ::Type{uEltypeNoUnits},
                    uprev, uprev2, f, t, dt, reltol, p, calck,
                    ::Val{true},
                    verbose) where {uEltypeNoUnits, uBottomEltypeNoUnits, tTypeNoUnits}
+    T = primal_type(uEltypeNoUnits)
     uprev2 = zero(u)
     uprev3 = zero(u)
     uprev4 = zero(u)
@@ -1179,7 +1191,7 @@ function alg_cache(alg::MPLM106, u, rate_prototype, ::Type{uEltypeNoUnits},
     u_step8 = zero(u)
     u_step9 = zero(u)
     step = 1
-    small_constant = alg.small_constant_function(uEltypeNoUnits)
+    small_constant = alg.small_constant_function(T)
     b = zero(u)
     P = p_prototype(u, f)
     P2 = p_prototype(u, f)
@@ -1195,11 +1207,11 @@ function alg_cache(alg::MPLM106, u, rate_prototype, ::Type{uEltypeNoUnits},
     σ = zero(u)
 
     # MPLM106 coefficients
-    αβ = get_constant_parameters(alg, uEltypeNoUnits)
+    αβ = get_constant_parameters(alg, T)
 
     if f isa ConservativePDSFunction
         linprob = LinearProblem(A, _vec(b))
-        linsolve = init(linprob, alg.linsolve,
+        linsolve = init(linprob, linsolve_algorithm(alg.linsolve, linprob.A),
                         alias = LinearSolve.LinearAliasSpecifier(; alias_A = true,
                                                                  alias_b = true),
                         assumptions = LinearSolve.OperatorAssumptions(true))
@@ -1213,7 +1225,7 @@ function alg_cache(alg::MPLM106, u, rate_prototype, ::Type{uEltypeNoUnits},
                      σ, linsolve, αβ, dt)
     elseif f isa PDSFunction
         linprob = LinearProblem(A, _vec(b))
-        linsolve = init(linprob, alg.linsolve,
+        linsolve = init(linprob, linsolve_algorithm(alg.linsolve, linprob.A),
                         alias = LinearSolve.LinearAliasSpecifier(; alias_A = true,
                                                                  alias_b = true),
                         assumptions = LinearSolve.OperatorAssumptions(true))
@@ -1299,7 +1311,7 @@ end
 
 @inline function sigma_approx_3(σ, uprev, uprev3, P_tup, d_tup, dt, linsolve, stats,
                                 small_constant)
-    T = eltype(σ)
+    T = primal_type(eltype(σ))
     c1, c2, c3, c4, c5 = T(35) / 18, T(1) / 3, T(2) / 9, T(1) / 4, T(3) / 4
 
     P, P2, _, P4 = P_tup
@@ -1313,7 +1325,7 @@ end
 
 @inline function sigma_approx_4(σ, uprev5, P_tup, d_tup, dt, linsolve, stats,
                                 small_constant)
-    T = eltype(σ)
+    T = primal_type(eltype(σ))
     c1, c2, c3, c4 = T(225) / 96, T(50) / 96, T(200) / 96, T(5) / 96
 
     P, _, P3, P4, P5 = P_tup
@@ -1326,7 +1338,7 @@ end
 
 @inline function sigma_approx_5(σ, uprev7, P_tup, d_tup, dt, linsolve, stats,
                                 small_constant)
-    T = eltype(σ)
+    T = primal_type(eltype(σ))
     c1, c2, c3, c4, c5, c6 = T(12) / 5, T(197) / 720, T(701) / 360, T(43) / 30,
                              T(107) / 360,
                              T(467) / 720
@@ -1354,7 +1366,7 @@ end
 
 @inline function sigma_approx_3!(σ, uprev, uprev3, P_tup, d_tup, d_tmp, dt, linsolve, stats,
                                  small_constant)
-    T = eltype(σ)
+    T = primal_type(eltype(σ))
     c1, c2, c3, c4, c5 = T(35) / 18, T(1) / 3, T(2) / 9, T(1) / 4, T(3) / 4
 
     P, P2, _, P4 = P_tup
@@ -1370,7 +1382,7 @@ end
 
 @inline function sigma_approx_4!(σ, uprev5, P_tup, d_tup, d_tmp, dt, linsolve, stats,
                                  small_constant)
-    T = eltype(σ)
+    T = primal_type(eltype(σ))
     c1, c2, c3, c4 = T(225) / 96, T(50) / 96, T(200) / 96, T(5) / 96
 
     P, _, P3, P4, P5 = P_tup
@@ -1384,7 +1396,7 @@ end
 
 @inline function sigma_approx_5!(σ, uprev7, P_tup, d_tup, d_tmp, dt, linsolve, stats,
                                  small_constant)
-    T = eltype(σ)
+    T = primal_type(eltype(σ))
     c1, c2, c3, c4, c5, c6 = T(12) / 5, T(197) / 720, T(701) / 360, T(43) / 30,
                              T(107) / 360,
                              T(467) / 720
@@ -1839,7 +1851,7 @@ end
 #### MPLM43 ############################################################################
 @muladd function start_MPLM43(P, d, t, dt, uprev, f, p, small_constant, linsolve,
                               stats; substep_exp = 2)
-    αβ33 = get_constant_parameters(MPLM33(), eltype(uprev))
+    αβ33 = get_constant_parameters(MPLM33(), primal_type(eltype(uprev)))
 
     substeps = 2^substep_exp
     dts = dt / substeps
@@ -1930,7 +1942,7 @@ end
 @muladd function start_MPLM43!(tmp, tmp2, v, vprev, vprev2,
                                vprev3, P, P2, P3, d, d2, d3, t, dt, σ, f, p,
                                small_constant, linsolve, stats; substep_exp = 2)
-    αβ33 = get_constant_parameters(MPLM33(), eltype(vprev))
+    αβ33 = get_constant_parameters(MPLM33(), primal_type(eltype(vprev)))
 
     tmps = (tmp, tmp2)
     P_tup = (P, P2, P3)
@@ -2192,7 +2204,7 @@ end
 #### MPLM54 ############################################################################
 @muladd function start_MPLM54(P, d, t, dt, uprev, f, p, small_constant, linsolve,
                               stats; substep_exp = 2)
-    αβ43 = get_constant_parameters(MPLM43(), eltype(uprev))
+    αβ43 = get_constant_parameters(MPLM43(), primal_type(eltype(uprev)))
 
     substeps = 2^substep_exp
     dts = dt / substeps
@@ -2309,7 +2321,7 @@ end
 @muladd function start_MPLM54!(tmp, tmp2, tmp3, v, vprev, vprev2, vprev3, vprev4,
                                P, P2, P3, P4, d, d2, d3, d4, t, dt, σ, f, p,
                                small_constant, linsolve, stats; substep_exp = 2)
-    αβ43 = get_constant_parameters(MPLM43(), eltype(vprev))
+    αβ43 = get_constant_parameters(MPLM43(), primal_type(eltype(vprev)))
 
     tmps = (tmp, tmp2, tmp3)
     P_tup = (P, P2, P3, P4)
@@ -2618,7 +2630,7 @@ end
 #### MPLM75 ############################################################################
 @muladd function start_MPLM75(P, d, t, dt, uprev, f, p, small_constant, linsolve,
                               stats; substep_exp = 2)
-    αβ54 = get_constant_parameters(MPLM54(), eltype(uprev))
+    αβ54 = get_constant_parameters(MPLM54(), primal_type(eltype(uprev)))
 
     substeps = 2^substep_exp
     dts = dt / substeps
@@ -2784,7 +2796,7 @@ end
                                P, P2, P3, P4, P5, d, d2, d3, d4, d5, d_tmp,
                                t, dt, σ, f, p, small_constant, linsolve, stats;
                                substep_exp = 2)
-    αβ54 = get_constant_parameters(MPLM54(), eltype(vprev))
+    αβ54 = get_constant_parameters(MPLM54(), primal_type(eltype(vprev)))
 
     tmps = (tmp, tmp2, tmp3, tmp4, tmp5)
     P_tup = (P, P2, P3, P4, P5)
@@ -3167,7 +3179,7 @@ end
 #### MPLM106 ############################################################################
 @muladd function start_MPLM106(P, d, t, dt, uprev, f, p, small_constant, linsolve,
                                stats; substep_exp = 2)
-    αβ75 = get_constant_parameters(MPLM75(), eltype(uprev))
+    αβ75 = get_constant_parameters(MPLM75(), primal_type(eltype(uprev)))
 
     substeps = 2^substep_exp
     @assert substeps >= 4
@@ -3409,7 +3421,7 @@ end
                                 P, P2, P3, P4, P5, P6, P7, d, d2, d3, d4, d5, d6, d7, d_tmp,
                                 t, dt, σ, f, p, small_constant, linsolve, stats;
                                 substep_exp = 2)
-    αβ75 = get_constant_parameters(MPLM75(), eltype(vprev))
+    αβ75 = get_constant_parameters(MPLM75(), primal_type(eltype(vprev)))
 
     tmps = (tmp, tmp2, tmp3, tmp4, tmp5, tmp6, tmp7, tmp8)
     P_tup = (P, P2, P3, P4, P5, P6, P7)
