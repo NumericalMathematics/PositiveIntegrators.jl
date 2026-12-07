@@ -477,4 +477,11 @@ end
     dt = 1e-3
     sol = solve(prob, Rosenbrock23(); dt)
     @test prob.f.linear_invariants * prob.u0 ≈ prob.f.linear_invariants * sol.u[end]
+
+    # SACEIRQD problem and diffusion problem
+    @testset "$i" for (i, prob) in enumerate((prob_pds_saceirqd, prob_pds_diffusion))
+        dt = (last(prob.tspan) - first(prob.tspan)) / 1e4
+        sol = solve(prob, Rosenbrock23(); dt)
+        @test prob.f.linear_invariants * prob.u0 ≈ prob.f.linear_invariants * sol.u[end]
+    end
 end

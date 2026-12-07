@@ -7,7 +7,8 @@ using Statistics: median
 using SparseArrays: SparseArrays, AbstractSparseMatrix, AbstractSparseMatrixCSC,
                     SparseMatrixCSC,
                     issparse, nonzeros, nzrange, rowvals, spdiagm
-using StaticArrays: SVector, SMatrix, StaticArray, StaticMatrix, @SVector, @SMatrix, MMatrix
+using StaticArrays: SVector, SMatrix, StaticArray, StaticMatrix, @SVector, @SMatrix,
+                    MMatrix
 
 using FastBroadcast: @.., Serial
 using MuladdMacro: @muladd
@@ -16,8 +17,8 @@ using Reexport: @reexport
 
 @reexport using SciMLBase: ODEProblem, init, solve
 
-using SciMLBase: ODESolution, AbstractODEFunction, NullParameters, FullSpecialize,
-                 isinplace
+using SciMLBase: ODEFunction, ODESolution, AbstractODEFunction, NullParameters,
+                 FullSpecialize, isinplace
 
 # TODO: Check imports and using statements below, reduce if possible
 using OrdinaryDiffEqCore: OrdinaryDiffEqCore, OrdinaryDiffEqAlgorithm
@@ -30,8 +31,8 @@ import SciMLBase: SciMLBase, interp_summary
 
 using OrdinaryDiffEqCore: OrdinaryDiffEqAdaptiveAlgorithm,
                           OrdinaryDiffEqConstantCache, OrdinaryDiffEqMutableCache,
-                          _vec
-import OrdinaryDiffEqCore: alg_order, isfsal,
+                          _vec, @cache
+import OrdinaryDiffEqCore: alg_order, isfsal, isdtchangeable, ismultistep,
                            calculate_residuals, calculate_residuals!,
                            alg_cache, get_tmp_cache,
                            initialize!, perform_step!,
@@ -58,12 +59,14 @@ export MPE, MPRK22, MPRK43I, MPRK43II
 export MPRKO22
 export SSPMPRK22, SSPMPRK43
 export MPDeC
+export MPLM22, MPLM33, MPLM43, MPLM54, MPLM75, MPLM106
 
 export prob_pds_linmod, prob_pds_linmod_inplace, prob_pds_nonlinmod,
        prob_pds_robertson, prob_pds_brusselator, prob_pds_sir,
        prob_pds_bertolazzi, prob_pds_npzd, prob_pds_stratreac, prob_pds_minmapk,
        prob_pds_jakstat, prob_pds_hires
 export prob_ode_stratreac_scaled, linear_invariants_stratreac_scaled
+export prob_pds_saceirqd, prob_pds_diffusion
 
 export isnegative, isnonnegative
 export work_precision_adaptive, work_precision_adaptive!, work_precision_fixed,
@@ -98,6 +101,9 @@ include("sspmprk.jl")
 
 # MPDeC methods
 include("mpdec.jl")
+
+# MPLM methods
+include("mplm.jl")
 
 # interpolation for dense output
 include("interpolation.jl")
