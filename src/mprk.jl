@@ -973,8 +973,6 @@ as keyword argument `linsolve`.
 You can also choose the parameter `small_constant` which is added to all Patankar-weight denominators
 to avoid divisions by zero. You can pass a value explicitly, otherwise `small_constant` is set to
 `floatmin(T)`, where `T` is the floating-point type of the method's coefficients.
-An explicit value is converted to `T` and must be at least `floatmin(T)` after the
-conversion; otherwise, an `ArgumentError` is thrown when the integrator is initialized.
 
 ## References
 
