@@ -2973,14 +2973,16 @@ end
         @test ρ23 ≈ integrator43.cache.σ
     end
 
-    # The error estimate u - σ of one step is of order four
+    # σ is a third-order approximation, so the error estimate u - σ of one step
+    # is O(dt^4), where 4 coincides with the order of MPRK104
     errs = map(0.5 .^ (2:7)) do dt
         integrator = init(prob_nonlinmod_inplace, MPRK104(); dt, adaptive = false)
         SciMLBase.step!(integrator)
         norm(integrator.u - integrator.cache.σ)
     end
     rates = log2.(errs[1:(end - 1)] ./ errs[2:end])
-    @test all(r -> isapprox(r, 4; atol = 0.2), rates)
+    @test all(r -> isapprox(r, PositiveIntegrators.alg_order(MPRK104()); atol = 0.2),
+              rates)
 
     # Ten linear systems and seven evaluations of the production and destruction
     # terms per step, in-place and out-of-place
