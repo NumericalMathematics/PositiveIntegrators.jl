@@ -928,3 +928,410 @@ end
 end
 
 ########################################################################################
+
+### MPRK104 ####################################################################################
+"""
+    MPRK104([linsolve = ..., small_constant = ...])
+
+A fourth-order modified Patankar-Runge-Kutta scheme for production-destruction
+systems, called MPRKord4 by Izgin, Ketcheson, and Meister (2025). This adaptive,
+one-step method is fourth-order accurate, unconditionally positivity-preserving,
+conservative, and linearly implicit. Each time step requires the solution of
+ten linear systems and seven evaluations of the production-destruction system.
+In this implementation the stage-values are conservative as well.
+
+The scheme applies the modified Patankar trick to the classical fourth-order
+Runge-Kutta method. The Patankar-weight denominators are computed with the
+third-order scheme [`MPRK43I`](@ref)`(0.5, 0.75)` of Kopecz and Meister (2018):
+
+- the denominators of the second and third stage are the embedded second-order
+  approximation of `MPRK43I(0.5, 0.75)` with step size ``Δt/2``,
+- the denominators of the fourth stage are the embedded second-order
+  approximation of `MPRK43I(0.5, 0.75)` with step size ``Δt``,
+- the denominators ``σ_i`` of the final stage are the third-order solution of
+  `MPRK43I(0.5, 0.75)` with step size ``Δt``.
+
+This method supports adaptive time stepping, using the Patankar-weight denominators
+``σ_i`` as third-order approximations to estimate the error.
+
+The justification of fourth-order accuracy given by Izgin, Ketcheson, and Meister (2025)
+contains an error, see the
+[errata](https://www.davidketcheson.info/papers/izgin2025order/#errata).
+According to the errata, the method is of order four by Theorem 21 of that paper with
+condition (35b) corrected.
+
+The scheme was introduced by Izgin, Ketcheson, and Meister for conservative
+production-destruction systems. For nonconservative production–destruction systems
+we use the straight forward extension analogous to [`MPE`](@ref).
+
+This modified Patankar-Runge-Kutta method requires the special structure of a
+[`PDSProblem`](@ref) or a [`ConservativePDSProblem`](@ref).
+
+You can optionally choose the linear solver to be used by passing an
+algorithm from [LinearSolve.jl](https://github.com/SciML/LinearSolve.jl)
+as keyword argument `linsolve`.
+You can also choose the parameter `small_constant` which is added to all Patankar-weight denominators
+to avoid divisions by zero. You can pass a value explicitly, otherwise `small_constant` is set to
+`floatmin` of the floating point type used.
+
+## References
+
+- Thomas Izgin, David I. Ketcheson, and Andreas Meister.
+  "Order conditions for Runge–Kutta-like methods with solution-dependent coefficients."
+  Communications in Applied Mathematics and Computational Science 20.1 (2025): 29–66.
+  [DOI: 10.2140/camcos.2025.20.29](https://doi.org/10.2140/camcos.2025.20.29)
+- Stefan Kopecz and Andreas Meister.
+  "Unconditionally positive and conservative third order modified Patankar–Runge–Kutta
+   discretizations of production–destruction systems."
+   BIT Numerical Mathematics 58 (2018): 691–728.
+  [DOI: 10.1007/s10543-018-0705-1](https://doi.org/10.1007/s10543-018-0705-1)
+"""
+struct MPRK104{F, T} <: OrdinaryDiffEqAdaptiveAlgorithm
+    linsolve::F
+    small_constant_function::T
+end
+
+function MPRK104(; linsolve = LUFactorization(), small_constant = nothing)
+    if isnothing(small_constant)
+        small_constant_function = floatmin
+    elseif small_constant isa Number
+        small_constant_function = Returns(small_constant)
+    else # assume small_constant isa Function
+        small_constant_function = small_constant
+    end
+    MPRK104(linsolve, small_constant_function)
+end
+
+alg_order(::MPRK104) = 4
+isfsal(::MPRK104) = false
+
+# Coefficients of MPRK43I(1/2, 3/4) used for the Patankar-weight denominators:
+# a21 = 1/2, a31 = 0, a32 = 3/4, b = (2/9, 1/3, 4/9), c2 = 1/2, c3 = 3/4.
+# The embedded second-order scheme uses only the production and destruction
+# terms of the second stage (β1 = 0, β2 = 1). The Patankar-weight denominators
+# of the third stage and of the embedded scheme are (u^{(2)})^2 / u^n
+# (q1 = q2 = 2 in the notation of `get_constant_parameters(::MPRK43I, type)`).
+# The classical fourth-order Runge-Kutta method is the base method.
+struct MPRK104ConstantCache{T} <: OrdinaryDiffEqConstantCache
+    a21::T
+    a32::T
+    b1::T
+    b2::T
+    b3::T
+    c2::T
+    c3::T
+    small_constant::T
+end
+
+function MPRK104ConstantCache(::Type{T}, small_constant) where {T}
+    a21 = one(T) / 2
+    a32 = 3 * one(T) / 4
+    b1 = 2 * one(T) / 9
+    b2 = one(T) / 3
+    b3 = 4 * one(T) / 9
+    c2 = a21
+    c3 = a32
+    return MPRK104ConstantCache(a21, a32, b1, b2, b3, c2, c3, small_constant)
+end
+
+# Out-of-place
+function alg_cache(alg::MPRK104, u, rate_prototype, ::Type{uEltypeNoUnits},
+                   ::Type{uBottomEltypeNoUnits}, ::Type{tTypeNoUnits},
+                   uprev, uprev2, f, t, dt, reltol, p, calck,
+                   ::Val{false},
+                   verbose) where {uEltypeNoUnits, uBottomEltypeNoUnits, tTypeNoUnits}
+    if !(f isa PDSFunction || f isa ConservativePDSFunction)
+        throw(ArgumentError("MPRK104 can only be applied to production-destruction systems"))
+    end
+    T = primal_type(uEltypeNoUnits)
+    MPRK104ConstantCache(T, alg.small_constant_function(T))
+end
+
+function initialize!(integrator, cache::MPRK104ConstantCache)
+end
+
+@muladd function perform_step!(integrator, cache::MPRK104ConstantCache,
+                               repeat_step = false)
+    (; alg, t, dt, uprev, f, p) = integrator
+    (; a21, a32, b1, b2, b3, c2, c3, small_constant) = cache
+    (; linsolve) = alg
+    (; stats) = integrator
+    T = typeof(small_constant)
+
+    # evaluate production and destruction terms
+    P, d = evaluate_pds(f, uprev, p, t)
+    stats.nf += 1
+
+    # avoid division by zero due to zero Patankar weights
+    σ0 = add_small_constant(uprev, small_constant)
+
+    # Patankar-weight denominators of the second and third stage: embedded
+    # second-order approximation of MPRK43I(1/2, 3/4) with step size dt / 2
+    dt_half = dt / 2
+    Ptmp, dtmp = lincomb(a21, P, d)
+    v, solved = basic_patankar_step(uprev, Ptmp, σ0, dt_half, linsolve, stats, dtmp)
+    solved || return reject_step!(integrator)
+
+    σ = add_small_constant(v .^ 2 ./ σ0, small_constant)
+
+    Pv, dv = evaluate_pds(f, v, p, t + c2 * dt_half)
+    stats.nf += 1
+
+    ρ23, solved = basic_patankar_step(uprev, Pv, σ, dt_half, linsolve, stats, dv)
+    solved || return reject_step!(integrator)
+    ρ23 = add_small_constant(ρ23, small_constant)
+
+    # MPRK43I(1/2, 3/4) with step size dt
+    Ptmp, dtmp = lincomb(a21, P, d)
+    v, solved = basic_patankar_step(uprev, Ptmp, σ0, dt, linsolve, stats, dtmp)
+    solved || return reject_step!(integrator)
+
+    σ = add_small_constant(v .^ 2 ./ σ0, small_constant)
+
+    Pv, dv = evaluate_pds(f, v, p, t + c2 * dt)
+    stats.nf += 1
+
+    # Patankar-weight denominators of the fourth stage: embedded second-order
+    # approximation of MPRK43I(1/2, 3/4) with step size dt
+    ρ4, solved = basic_patankar_step(uprev, Pv, σ, dt, linsolve, stats, dv)
+    solved || return reject_step!(integrator)
+    ρ4 = add_small_constant(ρ4, small_constant)
+
+    Ptmp, dtmp = lincomb(a32, Pv, dv)
+    v, solved = basic_patankar_step(uprev, Ptmp, σ, dt, linsolve, stats, dtmp)
+    solved || return reject_step!(integrator)
+
+    P3, d3 = evaluate_pds(f, v, p, t + c3 * dt)
+    stats.nf += 1
+
+    # Patankar-weight denominators of the final stage: third-order approximation
+    # of MPRK43I(1/2, 3/4) with step size dt
+    Ptmp, dtmp = lincomb(b1, P, d, b2, Pv, dv, b3, P3, d3)
+    σ, solved = basic_patankar_step(uprev, Ptmp, ρ4, dt, linsolve, stats, dtmp)
+    solved || return reject_step!(integrator)
+    σ = add_small_constant(σ, small_constant)
+
+    # modified Patankar version of the classical fourth-order Runge-Kutta method
+    Ptmp, dtmp = lincomb(one(T) / 2, P, d)
+    u, solved = basic_patankar_step(uprev, Ptmp, ρ23, dt, linsolve, stats, dtmp)
+    solved || return reject_step!(integrator)
+
+    P2, d2 = evaluate_pds(f, u, p, t + dt_half)
+    stats.nf += 1
+
+    Ptmp, dtmp = lincomb(one(T) / 2, P2, d2)
+    u, solved = basic_patankar_step(uprev, Ptmp, ρ23, dt, linsolve, stats, dtmp)
+    solved || return reject_step!(integrator)
+
+    P3, d3 = evaluate_pds(f, u, p, t + dt_half)
+    stats.nf += 1
+
+    u, solved = basic_patankar_step(uprev, P3, ρ4, dt, linsolve, stats, d3)
+    solved || return reject_step!(integrator)
+
+    P4, d4 = evaluate_pds(f, u, p, t + dt)
+    stats.nf += 1
+
+    Ptmp, dtmp = lincomb(one(T) / 6, P, d, one(T) / 3, P2, d2, one(T) / 3, P3, d3,
+                         one(T) / 6, P4, d4)
+    u, solved = basic_patankar_step(uprev, Ptmp, σ, dt, linsolve, stats, dtmp)
+    solved || return reject_step!(integrator)
+
+    tmp = u - σ
+    atmp = calculate_residuals(tmp, uprev, u, integrator.opts.abstol,
+                               integrator.opts.reltol, integrator.opts.internalnorm, t)
+    set_error_estimate!(integrator, atmp, t)
+
+    integrator.u = u
+end
+
+struct MPRK104Cache{uType, PType, dType, tabType, F} <: MPRKMutableCache
+    tmp::uType
+    P::PType
+    P2::PType
+    P3::PType
+    Pm::PType
+    D::dType
+    D2::dType
+    D3::dType
+    Dm::dType
+    ρ23::uType
+    ρ4::uType
+    σ::uType
+    tab::tabType
+    linsolve::F
+end
+
+get_tmp_cache(integrator, ::MPRK104, cache::OrdinaryDiffEqMutableCache) = (cache.σ,)
+
+# In-place
+function alg_cache(alg::MPRK104, u, rate_prototype, ::Type{uEltypeNoUnits},
+                   ::Type{uBottomEltypeNoUnits}, ::Type{tTypeNoUnits},
+                   uprev, uprev2, f, t, dt, reltol, p, calck,
+                   ::Val{true},
+                   verbose) where {uEltypeNoUnits, uBottomEltypeNoUnits, tTypeNoUnits}
+    if !(f isa PDSFunction || f isa ConservativePDSFunction)
+        throw(ArgumentError("MPRK104 can only be applied to production-destruction systems"))
+    end
+    T = primal_type(uEltypeNoUnits)
+    tab = MPRK104ConstantCache(T, alg.small_constant_function(T))
+    tmp = zero(u)
+    P = p_prototype(u, f)
+    P2 = p_prototype(u, f)
+    P3 = p_prototype(u, f)
+    # We use Pm to store evaluations of the PDS that are needed only once
+    # as well as to store the system matrix of the linear system
+    Pm = p_prototype(u, f)
+    ρ23 = zero(u)
+    ρ4 = zero(u)
+    σ = zero(u)
+
+    # The right hand side of the linear system is always uprev. But using
+    # tmp instead of uprev for the rhs we allow `alias_b=true`. uprev must
+    # not be altered, since it is needed to compute the adaptive time step
+    # size.
+    linprob = LinearProblem(Pm, _vec(tmp))
+    linsolve = init(linprob, linsolve_algorithm(alg.linsolve, linprob.A),
+                    alias = LinearSolve.LinearAliasSpecifier(; alias_A = true,
+                                                             alias_b = true),
+                    assumptions = LinearSolve.OperatorAssumptions(true))
+
+    if f isa ConservativePDSFunction
+        MPRK104Cache(tmp, P, P2, P3, Pm, nothing, nothing, nothing, nothing,
+                     ρ23, ρ4, σ, tab, linsolve)
+    else
+        MPRK104Cache(tmp, P, P2, P3, Pm, similar(u), similar(u), similar(u), similar(u),
+                     ρ23, ρ4, σ, tab, linsolve)
+    end
+end
+
+function initialize!(integrator, cache::MPRK104Cache)
+end
+
+@muladd function perform_step!(integrator, cache::MPRK104Cache, repeat_step = false)
+    (; t, dt, uprev, u, f, p) = integrator
+    (; tmp, P, P2, P3, Pm, D, D2, D3, Dm, ρ23, ρ4, σ, linsolve) = cache
+    (; a21, a32, b1, b2, b3, c2, c3, small_constant) = cache.tab
+    (; stats) = integrator
+    T = typeof(small_constant)
+
+    # We use Pm to store evaluations of the PDS that are needed only once
+    # as well as to store the system matrix of the linear system.
+    # We use u to store the stages.
+
+    # evaluate production/destruction terms
+    evaluate_pds!(P, D, f, uprev, p, t)
+    stats.nf += 1
+
+    # Patankar-weight denominators of the second and third stage: embedded
+    # second-order approximation of MPRK43I(1/2, 3/4) with step size dt / 2
+    dt_half = dt / 2
+    lincomb!(Pm, a21, P)
+    lincomb!(Dm, a21, D)
+
+    # avoid division by zero due to zero Patankar weights
+    @.. broadcast=false σ=uprev + small_constant
+
+    tmp .= uprev
+    solved = basic_patankar_step!(u, tmp, Pm, Dm, σ, dt_half, linsolve, stats)
+    solved || return reject_step!(integrator)
+
+    @.. broadcast=false ρ23=u^2 / (uprev + small_constant) + small_constant
+
+    evaluate_pds!(Pm, Dm, f, u, p, t + c2 * dt_half)
+    stats.nf += 1
+
+    tmp .= uprev
+    solved = basic_patankar_step!(ρ23, tmp, Pm, Dm, ρ23, dt_half, linsolve, stats)
+    solved || return reject_step!(integrator)
+    @.. broadcast=false ρ23=ρ23 + small_constant
+
+    # MPRK43I(1/2, 3/4) with step size dt
+    lincomb!(Pm, a21, P)
+    lincomb!(Dm, a21, D)
+
+    tmp .= uprev
+    solved = basic_patankar_step!(u, tmp, Pm, Dm, σ, dt, linsolve, stats)
+    solved || return reject_step!(integrator)
+
+    @.. broadcast=false ρ4=u^2 / (uprev + small_constant) + small_constant
+
+    evaluate_pds!(P2, D2, f, u, p, t + c2 * dt)
+    stats.nf += 1
+
+    lincomb!(Pm, a32, P2)
+    lincomb!(Dm, a32, D2)
+
+    tmp .= uprev
+    solved = basic_patankar_step!(u, tmp, Pm, Dm, ρ4, dt, linsolve, stats)
+    solved || return reject_step!(integrator)
+
+    # Patankar-weight denominators of the fourth stage: embedded second-order
+    # approximation of MPRK43I(1/2, 3/4) with step size dt
+    lincomb!(Pm, one(T), P2)
+    lincomb!(Dm, one(T), D2)
+
+    tmp .= uprev
+    solved = basic_patankar_step!(ρ4, tmp, Pm, Dm, ρ4, dt, linsolve, stats)
+    solved || return reject_step!(integrator)
+    @.. broadcast=false ρ4=ρ4 + small_constant
+
+    evaluate_pds!(Pm, Dm, f, u, p, t + c3 * dt)
+    stats.nf += 1
+
+    # Patankar-weight denominators of the final stage: third-order approximation
+    # of MPRK43I(1/2, 3/4) with step size dt
+    lincomb!(Pm, b1, P, b2, P2, b3, Pm)
+    lincomb!(Dm, b1, D, b2, D2, b3, Dm)
+
+    tmp .= uprev
+    solved = basic_patankar_step!(σ, tmp, Pm, Dm, ρ4, dt, linsolve, stats)
+    solved || return reject_step!(integrator)
+    @.. broadcast=false σ=σ + small_constant
+
+    # modified Patankar version of the classical fourth-order Runge-Kutta method
+    lincomb!(Pm, one(T) / 2, P)
+    lincomb!(Dm, one(T) / 2, D)
+
+    tmp .= uprev
+    solved = basic_patankar_step!(u, tmp, Pm, Dm, ρ23, dt, linsolve, stats)
+    solved || return reject_step!(integrator)
+
+    evaluate_pds!(P2, D2, f, u, p, t + dt_half)
+    stats.nf += 1
+
+    lincomb!(Pm, one(T) / 2, P2)
+    lincomb!(Dm, one(T) / 2, D2)
+
+    tmp .= uprev
+    solved = basic_patankar_step!(u, tmp, Pm, Dm, ρ23, dt, linsolve, stats)
+    solved || return reject_step!(integrator)
+
+    evaluate_pds!(P3, D3, f, u, p, t + dt_half)
+    stats.nf += 1
+
+    lincomb!(Pm, one(T), P3)
+    lincomb!(Dm, one(T), D3)
+
+    tmp .= uprev
+    solved = basic_patankar_step!(u, tmp, Pm, Dm, ρ4, dt, linsolve, stats)
+    solved || return reject_step!(integrator)
+
+    evaluate_pds!(Pm, Dm, f, u, p, t + dt)
+    stats.nf += 1
+
+    lincomb!(Pm, one(T) / 6, P, one(T) / 3, P2, one(T) / 3, P3, one(T) / 6, Pm)
+    lincomb!(Dm, one(T) / 6, D, one(T) / 3, D2, one(T) / 3, D3, one(T) / 6, Dm)
+
+    tmp .= uprev
+    solved = basic_patankar_step!(u, tmp, Pm, Dm, σ, dt, linsolve, stats)
+    solved || return reject_step!(integrator)
+
+    # Now tmp stores the error estimate and then the error residuals
+    @.. broadcast=false tmp=u - σ
+    calculate_residuals!(tmp, tmp, uprev, u, integrator.opts.abstol,
+                         integrator.opts.reltol, integrator.opts.internalnorm, t,
+                         Serial())
+    set_error_estimate!(integrator, tmp, t)
+    return nothing
+end
