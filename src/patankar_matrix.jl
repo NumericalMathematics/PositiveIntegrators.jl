@@ -7,6 +7,13 @@
 @inline scale_rate(x, ::Nothing, j) = x
 @inline scale_rate(x, scales, j) = x * scales[j]
 
+check_scales(::Nothing, n) = nothing
+function check_scales(scales, n)
+    Base.require_one_based_indexing(scales)
+    @assert length(scales) == n
+    return nothing
+end
+
 # out-of-place for dense matrices
 function build_mprk_matrix(P, σ, dt, d = nothing, scales = nothing)
     # re-use the in-place version implemented below
@@ -41,6 +48,7 @@ end
 end
 @muladd @inline function build_mprk_matrix(P::StaticMatrix{N, N, T}, σ, dt,
                                            d = nothing, scales = nothing) where {N, T}
+    check_scales(scales, N)
     M = SMatrix{N, N, T}((i == j) ?
                          # diagonal: sum over P[k, i] where k != i
                          add_denominator(σ[i], dt,
@@ -61,18 +69,16 @@ end
 
 # in-place for dense arrays
 @muladd function build_mprk_matrix!(M, P, σ, dt, d = nothing, scales = nothing)
-    # M[i,i] = σ[i] + dt * (d[i] + sum_j≠i P[j,i])
-    # M[i,j] = -dt * P[i,j]
+    # M[i,i] = σ[i] + dt * (d[i] + sum_j≠i P[j,i]) * r[i]
+    # M[i,j] = -dt * P[i,j] * r[j]
+    # with the column scales r = scales (r = 1 for scales === nothing)
     Base.require_one_based_indexing(M, P, σ)
     @assert size(M, 1) == size(M, 2) == size(P, 1) == size(P, 2) == length(σ)
     if !isnothing(d)
         Base.require_one_based_indexing(d)
         @assert length(σ) == length(d)
     end
-    if !isnothing(scales)
-        Base.require_one_based_indexing(scales)
-        @assert length(σ) == length(scales)
-    end
+    check_scales(scales, length(σ))
 
     zeroM = zero(eltype(P))
 
@@ -102,8 +108,9 @@ end
 # in-place optimized version for Tridiagonal matrices
 @muladd function build_mprk_matrix!(M::Tridiagonal, P::Tridiagonal, σ, dt, d = nothing,
                                     scales = nothing)
-    # M[i,i] = σ[i] + dt * (d[i] + sum_j≠i P[j,i])
-    # M[i,j] = -dt * P[i,j]
+    # M[i,i] = σ[i] + dt * (d[i] + sum_j≠i P[j,i]) * r[i]
+    # M[i,j] = -dt * P[i,j] * r[j]
+    # with the column scales r = scales (r = 1 for scales === nothing)
     Base.require_one_based_indexing(M.dl, M.d, M.du,
                                     P.dl, P.d, P.du, σ)
     @assert length(M.dl) + 1 == length(M.d) == length(M.du) + 1 ==
@@ -112,6 +119,7 @@ end
         Base.require_one_based_indexing(d)
         @assert length(σ) == length(d)
     end
+    check_scales(scales, length(σ))
 
     if isnothing(d)
         fill!(M.d, zero(eltype(M.d)))
@@ -144,8 +152,9 @@ end
 # other sparse matrices use the generic version above
 @muladd function build_mprk_matrix!(M::AbstractSparseMatrixCSC, P::AbstractSparseMatrixCSC,
                                     σ, dt, d = nothing, scales = nothing)
-    # M[i,i] = σ[i] + dt * (d[i] + sum_j≠i P[j,i])
-    # M[i,j] = -dt * P[i,j]
+    # M[i,i] = σ[i] + dt * (d[i] + sum_j≠i P[j,i]) * r[i]
+    # M[i,j] = -dt * P[i,j] * r[j]
+    # with the column scales r = scales (r = 1 for scales === nothing)
     # M must store all diagonal entries. P need not store them unless M === P,
     # as in the in-place Patankar steps.
     Base.require_one_based_indexing(M, P, σ)
@@ -154,6 +163,7 @@ end
         Base.require_one_based_indexing(d)
         @assert length(σ) == length(d)
     end
+    check_scales(scales, length(σ))
 
     if M === P
         # M overwrites P in place. Column j of M depends only on column j of P,

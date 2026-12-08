@@ -1112,8 +1112,8 @@ end
     # Patankar-weight denominators of the second and third stage: embedded
     # second-order approximation of MPRK43I(1/2, 3/4) with step size dt / 2
     dt_half = dt / 2
-    Ptmp, dtmp = lincomb(a21, P, d)
-    v, solved = basic_patankar_step(uprev, Ptmp, σ0, dt_half, linsolve, stats, dtmp)
+    P21, d21 = lincomb(a21, P, d)
+    v, solved = basic_patankar_step(uprev, P21, σ0, dt_half, linsolve, stats, d21)
     solved || return reject_step!(integrator)
 
     σ, scales = mprk104_auxiliary_denominators(v, σ0, small_constant)
@@ -1127,8 +1127,7 @@ end
     ρ23 = add_small_constant(ρ23, small_constant)
 
     # MPRK43I(1/2, 3/4) with step size dt
-    Ptmp, dtmp = lincomb(a21, P, d)
-    v, solved = basic_patankar_step(uprev, Ptmp, σ0, dt, linsolve, stats, dtmp)
+    v, solved = basic_patankar_step(uprev, P21, σ0, dt, linsolve, stats, d21)
     solved || return reject_step!(integrator)
 
     σ, scales = mprk104_auxiliary_denominators(v, σ0, small_constant)
