@@ -235,6 +235,50 @@ end
         @test sol.t isa Vector{Float32}
         @test sol.u isa Vector{Vector{Float32}}
     end
+
+    @testset "MPRK104 with rescaled states" begin
+        prod_zero(u, p, t) = @SMatrix [0.0f0]
+        prod_zero!(P, u, p, t) = fill!(P, 0.0f0)
+        decay(u, p, t) = u
+        decay!(d, u, p, t) = copyto!(d, u)
+        tspan = (0.0f0, 1.0f0)
+
+        @testset "$scale" for scale in (1.0f-24, 1.0f0, 1.0f24)
+            prob_oop = PDSProblem(prod_zero, decay, SVector(scale), tspan)
+            prob_inplace = PDSProblem(prod_zero!, decay!, [scale], tspan)
+            for prob_decay in (prob_oop, prob_inplace)
+                sol = solve(prob_decay, MPRK104(); dt = 0.25f0, adaptive = false)
+                @test SciMLBase.successful_retcode(sol)
+                @test sol.u[end][1] / scale≈exp(-1.0f0) rtol=2.0f-4
+            end
+        end
+    end
+
+    @testset "MPRK104 with a Float64 small constant" begin
+        for problem in (prob, prob_ip)
+            alg = MPRK104(small_constant = 1.0e-12)
+            integ = init(problem, alg; dt = 0.1f0, adaptive = false)
+            tab = SciMLBase.isinplace(problem) ? integ.cache.tab : integ.cache
+            @test tab.small_constant === 1.0f-12
+
+            sol = solve(problem, alg; dt = 0.1f0, adaptive = false)
+            ref = solve(problem, MPRK104(small_constant = 1.0f-12);
+                        dt = 0.1f0, adaptive = false)
+            @test SciMLBase.successful_retcode(sol)
+            @test sol.u == ref.u
+        end
+    end
+
+    @testset "MPRK104 with a small constant below floatmin" begin
+        # 1.0e-50 is rounded to 0.0f0 when converted to Float32
+        for problem in (prob, prob_ip),
+            small_constant in (1.0e-50, 0.0f0, nextfloat(0.0f0), -1.0f0)
+
+            alg = MPRK104(; small_constant)
+            msg = "MPRK104 requires small_constant ≥ floatmin(Float32)"
+            @test_throws msg init(problem, alg; dt = 0.1f0, adaptive = false)
+        end
+    end
 end
 
 # Here we check that MPE equals implicit Euler (IE) for a linear PDS
@@ -1205,10 +1249,8 @@ end
         return Vector(sol.u[end])
     end
 
-    # The derivatives of the Patankar-weight denominators of MPRK104 overflow for
-    # u0[2] = 0 and the default small_constant = floatmin.
     algs = (MPE(), MPRK22(1.0), MPRKO22(1.0, 0.75), MPRK43I(1.0, 0.5), MPRK43II(0.5),
-            SSPMPRK43(), MPRK104(small_constant = 1e-50), MPDeC(3))
+            SSPMPRK43(), MPRK104(), MPDeC(3))
     @testset "$alg, $kind" for alg in algs,
                                kind in (:oop, :static, :dense, :tridiagonal, :sparse)
 
@@ -1234,6 +1276,47 @@ end
         # of column 2 of B.
         J100 = ForwardDiff.jacobian(u -> final_value(alg, [u[1], 100 * u[2]], kind), u0)
         @test isapprox(J100, [J[:, 1] 100 * J[:, 2]]; rtol = 1.0e-12, atol = 1.0e-12)
+    end
+
+    @testset "MPRK104 with production and destruction" begin
+        # Component 2 has diagonal production and, after the first stage, nonzero
+        # transfer and destruction. Only its outflow coefficients are scaled in
+        # the auxiliary Patankar matrices.
+        prod(u, p, t) = @SMatrix [0 t*u[2]; u[1] 0.5]
+        dest(u, p, t) = @SVector [0, t * u[2]]
+        prod!(P, u, p, t) = (P .= prod(u, p, t))
+        dest!(d, u, p, t) = (d .= dest(u, p, t))
+        function final_with_outflow(u0, kind)
+            tspan = (0.0, 1.0)
+            T = eltype(u0)
+            if kind === :static
+                prob = PDSProblem(prod, dest, SVector{2}(u0), tspan)
+            elseif kind === :sparse_oop
+                prob = PDSProblem((u, p, t) -> sparse(prod(u, p, t)), dest, u0, tspan)
+            else
+                prototype = if kind === :tridiagonal
+                    Tridiagonal(ones(T, 1), ones(T, 2), ones(T, 1))
+                elseif kind === :sparse
+                    sparse(ones(T, 2, 2))
+                else
+                    ones(T, 2, 2)
+                end
+                prob = PDSProblem(prod!, dest!, u0, tspan; p_prototype = prototype)
+            end
+            sol = solve(prob, MPRK104(); dt = 0.1, adaptive = false)
+            @test SciMLBase.successful_retcode(sol)
+            return sol.u[end]
+        end
+
+        @testset "$kind" for kind in (:static, :sparse_oop, :dense, :tridiagonal, :sparse)
+            u0 = [1.0, 0.0]
+            J = ForwardDiff.jacobian(u -> final_with_outflow(u, kind), u0)
+            @test final_with_outflow(u0, kind) ≈ final_with_outflow(u0, :static)
+            h = 1.0e-6
+            fd2 = (final_with_outflow(u0 + [0, h], kind) -
+                   final_with_outflow(u0, kind)) / h
+            @test isapprox(J[:, 2], fd2; rtol = 3.0e-6)
+        end
     end
 end
 

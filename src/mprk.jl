@@ -972,7 +972,9 @@ algorithm from [LinearSolve.jl](https://github.com/SciML/LinearSolve.jl)
 as keyword argument `linsolve`.
 You can also choose the parameter `small_constant` which is added to all Patankar-weight denominators
 to avoid divisions by zero. You can pass a value explicitly, otherwise `small_constant` is set to
-`floatmin` of the floating point type used.
+`floatmin(T)`, where `T` is the floating-point type of the method's coefficients.
+An explicit value is converted to `T` and must be at least `floatmin(T)` after the
+conversion; otherwise, an `ArgumentError` is thrown when the integrator is initialized.
 
 ## References
 
@@ -1024,6 +1026,12 @@ struct MPRK104ConstantCache{T} <: OrdinaryDiffEqConstantCache
 end
 
 function MPRK104ConstantCache(::Type{T}, small_constant) where {T}
+    # The auxiliary denominators (v / σ0) * v require σ0 ≥ floatmin, see
+    # `mprk104_auxiliary_column`. The check follows the conversion, which can
+    # round a small value to zero.
+    c = convert(T, small_constant)
+    c >= floatmin(T) ||
+        throw(ArgumentError("MPRK104 requires small_constant ≥ floatmin($T) = $(floatmin(T)), but small_constant = $small_constant is $c after conversion to $T"))
     a21 = one(T) / 2
     a32 = 3 * one(T) / 4
     b1 = 2 * one(T) / 9
@@ -1031,7 +1039,45 @@ function MPRK104ConstantCache(::Type{T}, small_constant) where {T}
     b3 = 4 * one(T) / 9
     c2 = a21
     c3 = a32
-    return MPRK104ConstantCache(a21, a32, b1, b2, b3, c2, c3, small_constant)
+    return MPRK104ConstantCache{T}(a21, a32, b1, b2, b3, c2, c3, c)
+end
+
+# For σ0 >= floatmin, (v / σ0) * v avoids an unnecessary overflow or underflow
+# from squaring v first. For numbers with partials the derivative of the
+# denominator itself may overflow, even if its value is finite. For large
+# denominators, scale the entire matrix column by oneunit(v) / (v^2 / σ0 + c).
+# With r = σ0 / v, its reciprocal denominator is r / (v + c * r).
+@muladd @inline function mprk104_auxiliary_column(v, σ0, c)
+    value_v = SciMLBase.value(v)
+    if (value_v / SciMLBase.value(σ0)) * value_v > oneunit(value_v)
+        r = σ0 / v
+        return oneunit(v), r / ((v + c * r) / oneunit(v))
+    else
+        # Dividing by sqrt(σ0) also limits the derivative of the quotient at v = 0.
+        q = v / sqrt(σ0)
+        return q * q + c, one(v)
+    end
+end
+
+@muladd @inline function mprk104_auxiliary_denominators(v, σ0, c)
+    if has_partials(eltype(v))
+        columns = map((vj, σ0j) -> mprk104_auxiliary_column(vj, σ0j, c), v, σ0)
+        return first.(columns), last.(columns)
+    else
+        return (@. (v / σ0) * v + c), nothing
+    end
+end
+
+@muladd @inline function mprk104_auxiliary_denominators!(σ, ::Nothing, v, σ0, c)
+    @.. broadcast=false σ=(v / σ0) * v + c
+    return nothing
+end
+
+function mprk104_auxiliary_denominators!(σ, scales, v, σ0, c)
+    for j in eachindex(σ, scales, v, σ0)
+        σ[j], scales[j] = mprk104_auxiliary_column(v[j], σ0[j], c)
+    end
+    return nothing
 end
 
 # Out-of-place
@@ -1072,12 +1118,13 @@ end
     v, solved = basic_patankar_step(uprev, Ptmp, σ0, dt_half, linsolve, stats, dtmp)
     solved || return reject_step!(integrator)
 
-    σ = add_small_constant(v .^ 2 ./ σ0, small_constant)
+    σ, scales = mprk104_auxiliary_denominators(v, σ0, small_constant)
 
     Pv, dv = evaluate_pds(f, v, p, t + c2 * dt_half)
     stats.nf += 1
 
-    ρ23, solved = basic_patankar_step(uprev, Pv, σ, dt_half, linsolve, stats, dv)
+    ρ23, solved = basic_patankar_step(uprev, Pv, σ, dt_half, linsolve, stats, dv, Pv,
+                                      scales)
     solved || return reject_step!(integrator)
     ρ23 = add_small_constant(ρ23, small_constant)
 
@@ -1086,19 +1133,20 @@ end
     v, solved = basic_patankar_step(uprev, Ptmp, σ0, dt, linsolve, stats, dtmp)
     solved || return reject_step!(integrator)
 
-    σ = add_small_constant(v .^ 2 ./ σ0, small_constant)
+    σ, scales = mprk104_auxiliary_denominators(v, σ0, small_constant)
 
     Pv, dv = evaluate_pds(f, v, p, t + c2 * dt)
     stats.nf += 1
 
     # Patankar-weight denominators of the fourth stage: embedded second-order
     # approximation of MPRK43I(1/2, 3/4) with step size dt
-    ρ4, solved = basic_patankar_step(uprev, Pv, σ, dt, linsolve, stats, dv)
+    ρ4, solved = basic_patankar_step(uprev, Pv, σ, dt, linsolve, stats, dv, Pv, scales)
     solved || return reject_step!(integrator)
     ρ4 = add_small_constant(ρ4, small_constant)
 
     Ptmp, dtmp = lincomb(a32, Pv, dv)
-    v, solved = basic_patankar_step(uprev, Ptmp, σ, dt, linsolve, stats, dtmp)
+    v, solved = basic_patankar_step(uprev, Ptmp, σ, dt, linsolve, stats, dtmp, Ptmp,
+                                    scales)
     solved || return reject_step!(integrator)
 
     P3, d3 = evaluate_pds(f, v, p, t + c3 * dt)
@@ -1145,7 +1193,7 @@ end
     integrator.u = u
 end
 
-struct MPRK104Cache{uType, PType, dType, tabType, F} <: MPRKMutableCache
+struct MPRK104Cache{uType, PType, dType, scaleType, tabType, F} <: MPRKMutableCache
     tmp::uType
     P::PType
     P2::PType
@@ -1158,6 +1206,7 @@ struct MPRK104Cache{uType, PType, dType, tabType, F} <: MPRKMutableCache
     ρ23::uType
     ρ4::uType
     σ::uType
+    scales::scaleType
     tab::tabType
     linsolve::F
 end
@@ -1185,11 +1234,10 @@ function alg_cache(alg::MPRK104, u, rate_prototype, ::Type{uEltypeNoUnits},
     ρ23 = zero(u)
     ρ4 = zero(u)
     σ = zero(u)
+    scales = has_partials(eltype(u)) ? map(one, u) : nothing
 
-    # The right hand side of the linear system is always uprev. But using
-    # tmp instead of uprev for the rhs we allow `alias_b=true`. uprev must
-    # not be altered, since it is needed to compute the adaptive time step
-    # size.
+    # Use tmp as the aliased RHS buffer. Each Patankar solve copies uprev
+    # into this buffer before assembling the system.
     linprob = LinearProblem(Pm, _vec(tmp))
     linsolve = init(linprob, linsolve_algorithm(alg.linsolve, linprob.A),
                     alias = LinearSolve.LinearAliasSpecifier(; alias_A = true,
@@ -1198,10 +1246,10 @@ function alg_cache(alg::MPRK104, u, rate_prototype, ::Type{uEltypeNoUnits},
 
     if f isa ConservativePDSFunction
         MPRK104Cache(tmp, P, P2, P3, Pm, nothing, nothing, nothing, nothing,
-                     ρ23, ρ4, σ, tab, linsolve)
+                     ρ23, ρ4, σ, scales, tab, linsolve)
     else
         MPRK104Cache(tmp, P, P2, P3, Pm, similar(u), similar(u), similar(u), similar(u),
-                     ρ23, ρ4, σ, tab, linsolve)
+                     ρ23, ρ4, σ, scales, tab, linsolve)
     end
 end
 
@@ -1210,7 +1258,7 @@ end
 
 @muladd function perform_step!(integrator, cache::MPRK104Cache, repeat_step = false)
     (; t, dt, uprev, u, f, p) = integrator
-    (; tmp, P, P2, P3, Pm, D, D2, D3, Dm, ρ23, ρ4, σ, linsolve) = cache
+    (; tmp, P, P2, P3, Pm, D, D2, D3, Dm, ρ23, ρ4, σ, scales, linsolve) = cache
     (; a21, a32, b1, b2, b3, c2, c3, small_constant) = cache.tab
     (; stats) = integrator
     T = typeof(small_constant)
@@ -1232,17 +1280,16 @@ end
     # avoid division by zero due to zero Patankar weights
     @.. broadcast=false σ=uprev + small_constant
 
-    tmp .= uprev
-    solved = basic_patankar_step!(u, tmp, Pm, Dm, σ, dt_half, linsolve, stats)
+    solved = basic_patankar_step!(u, uprev, Pm, Dm, σ, dt_half, linsolve, stats)
     solved || return reject_step!(integrator)
 
-    @.. broadcast=false ρ23=u^2 / (uprev + small_constant) + small_constant
+    mprk104_auxiliary_denominators!(ρ23, scales, u, σ, small_constant)
 
     evaluate_pds!(Pm, Dm, f, u, p, t + c2 * dt_half)
     stats.nf += 1
 
-    tmp .= uprev
-    solved = basic_patankar_step!(ρ23, tmp, Pm, Dm, ρ23, dt_half, linsolve, stats)
+    solved = basic_patankar_step!(ρ23, uprev, Pm, Dm, ρ23, dt_half, linsolve, stats,
+                                  scales)
     solved || return reject_step!(integrator)
     @.. broadcast=false ρ23=ρ23 + small_constant
 
@@ -1250,11 +1297,10 @@ end
     lincomb!(Pm, a21, P)
     lincomb!(Dm, a21, D)
 
-    tmp .= uprev
-    solved = basic_patankar_step!(u, tmp, Pm, Dm, σ, dt, linsolve, stats)
+    solved = basic_patankar_step!(u, uprev, Pm, Dm, σ, dt, linsolve, stats)
     solved || return reject_step!(integrator)
 
-    @.. broadcast=false ρ4=u^2 / (uprev + small_constant) + small_constant
+    mprk104_auxiliary_denominators!(ρ4, scales, u, σ, small_constant)
 
     evaluate_pds!(P2, D2, f, u, p, t + c2 * dt)
     stats.nf += 1
@@ -1262,8 +1308,7 @@ end
     lincomb!(Pm, a32, P2)
     lincomb!(Dm, a32, D2)
 
-    tmp .= uprev
-    solved = basic_patankar_step!(u, tmp, Pm, Dm, ρ4, dt, linsolve, stats)
+    solved = basic_patankar_step!(u, uprev, Pm, Dm, ρ4, dt, linsolve, stats, scales)
     solved || return reject_step!(integrator)
 
     # Patankar-weight denominators of the fourth stage: embedded second-order
@@ -1271,8 +1316,7 @@ end
     lincomb!(Pm, one(T), P2)
     lincomb!(Dm, one(T), D2)
 
-    tmp .= uprev
-    solved = basic_patankar_step!(ρ4, tmp, Pm, Dm, ρ4, dt, linsolve, stats)
+    solved = basic_patankar_step!(ρ4, uprev, Pm, Dm, ρ4, dt, linsolve, stats, scales)
     solved || return reject_step!(integrator)
     @.. broadcast=false ρ4=ρ4 + small_constant
 
@@ -1284,8 +1328,7 @@ end
     lincomb!(Pm, b1, P, b2, P2, b3, Pm)
     lincomb!(Dm, b1, D, b2, D2, b3, Dm)
 
-    tmp .= uprev
-    solved = basic_patankar_step!(σ, tmp, Pm, Dm, ρ4, dt, linsolve, stats)
+    solved = basic_patankar_step!(σ, uprev, Pm, Dm, ρ4, dt, linsolve, stats)
     solved || return reject_step!(integrator)
     @.. broadcast=false σ=σ + small_constant
 
@@ -1293,8 +1336,7 @@ end
     lincomb!(Pm, one(T) / 2, P)
     lincomb!(Dm, one(T) / 2, D)
 
-    tmp .= uprev
-    solved = basic_patankar_step!(u, tmp, Pm, Dm, ρ23, dt, linsolve, stats)
+    solved = basic_patankar_step!(u, uprev, Pm, Dm, ρ23, dt, linsolve, stats)
     solved || return reject_step!(integrator)
 
     evaluate_pds!(P2, D2, f, u, p, t + dt_half)
@@ -1303,8 +1345,7 @@ end
     lincomb!(Pm, one(T) / 2, P2)
     lincomb!(Dm, one(T) / 2, D2)
 
-    tmp .= uprev
-    solved = basic_patankar_step!(u, tmp, Pm, Dm, ρ23, dt, linsolve, stats)
+    solved = basic_patankar_step!(u, uprev, Pm, Dm, ρ23, dt, linsolve, stats)
     solved || return reject_step!(integrator)
 
     evaluate_pds!(P3, D3, f, u, p, t + dt_half)
@@ -1313,8 +1354,7 @@ end
     lincomb!(Pm, one(T), P3)
     lincomb!(Dm, one(T), D3)
 
-    tmp .= uprev
-    solved = basic_patankar_step!(u, tmp, Pm, Dm, ρ4, dt, linsolve, stats)
+    solved = basic_patankar_step!(u, uprev, Pm, Dm, ρ4, dt, linsolve, stats)
     solved || return reject_step!(integrator)
 
     evaluate_pds!(Pm, Dm, f, u, p, t + dt)
@@ -1323,8 +1363,7 @@ end
     lincomb!(Pm, one(T) / 6, P, one(T) / 3, P2, one(T) / 3, P3, one(T) / 6, Pm)
     lincomb!(Dm, one(T) / 6, D, one(T) / 3, D2, one(T) / 3, D3, one(T) / 6, Dm)
 
-    tmp .= uprev
-    solved = basic_patankar_step!(u, tmp, Pm, Dm, σ, dt, linsolve, stats)
+    solved = basic_patankar_step!(u, uprev, Pm, Dm, σ, dt, linsolve, stats)
     solved || return reject_step!(integrator)
 
     # Now tmp stores the error estimate and then the error residuals
