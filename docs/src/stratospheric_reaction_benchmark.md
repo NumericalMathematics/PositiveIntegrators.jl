@@ -154,23 +154,25 @@ First we compare different low-order MPRK schemes. In addition to the default ve
 algs = [MPRK22(1.0); MPRK22(1.0, small_constant = 1e-6); SSPMPRK22(0.5, 1.0); SSPMPRK22(0.5, 1.0, small_constant = 1e-6);
         MPRKO22(1.0, 0.75); MPRKO22(1.0, 0.75, small_constant = 1e-6);
         MPRK43I(1.0, 0.5); MPRK43I(1.0, 0.5, small_constant = 1e-6); MPRK43I(0.5, 0.75); MPRK43I(0.5, 0.75, small_constant = 1e-6)
-        MPRK43II(0.5); MPRK43II(0.5, small_constant = 1e-6); MPRK43II(2.0 / 3.0); MPRK43II(2.0 / 3.0, small_constant = 1e-6)]
+        MPRK43II(0.5); MPRK43II(0.5, small_constant = 1e-6); MPRK43II(2.0 / 3.0); MPRK43II(2.0 / 3.0, small_constant = 1e-6);
+        MPRK104(); MPRK104(small_constant = 1e-6)]
 labels = ["MPRK22(1.0)"; "MPRK22(1.0, sc=1e-6)"; "SSPMPRK22(0.5,1.0)"; "SSPMPRK22(0.5,1.0, sc=1e-6)";
           "MPRKO22(1.0, 0.75)"; "MPRKO22(1.0, 0.75, sc=1e-6)";
           "MPRK43I(1.0,0.5)"; "MPRK43I(1.0,0.5, sc=1e-6)"; "MPRK43I(0.5,0.75)"; "MPRK43I(0.5,0.75, sc=1e-6)"; "MPRK43II(0.5)"; "MPRK43II(0.5, sc=1e-6)"
-          "MPRK43II(2.0/3.0)"; "MPRK43II(2.0/3.0, sc=1e-6)"]
+          "MPRK43II(2.0/3.0)"; "MPRK43II(2.0/3.0, sc=1e-6)"; "MPRK104"; "MPRK104(sc=1e-6)"]
 
 # compute work-precision data
 wp = work_precision_adaptive(prob, algs, labels, abstols, reltols, alg_ref; compute_error)
 
 # plot work-precision diagram
 plot(wp, labels; title = "Stratospheric reaction benchmark", legend = :outerright,
-     color = permutedims([repeat([1],2)..., repeat([2],2)..., repeat([8],2)..., repeat([3],4)..., repeat([4],4)...]),
+     color = permutedims([repeat([1],2)..., repeat([2],2)..., repeat([8],2)..., repeat([3],4)..., repeat([4],4)..., :black, :black]),
      xlims = (10^-5, 10^0), xticks = 10.0 .^ (-5:1:0),
      ylims = (10^-5, 10^1), yticks = 10.0 .^ (-5:1:1), minorticks = 10)
 ```
 
 We see that using `small_constant = 1e-6` clearly improves the performance of some methods. 
+The fourth-order scheme `MPRK104` is less efficient than the third-order schemes with `small_constant = 1e-6`.
 Next, we include the `MPDeC` methods in the comparison and use `MPRKO22(1.0, 0.75, small_constant = 1e-6)` and `MPRK43I(0.5, 0.75, small_constant = 1e-6)` as a reference. 
 
 ```@example stratreac
@@ -283,10 +285,10 @@ Based on the above comparison, we will only consider schemes in which `small_con
 ```@example stratreac
 # select schemes
 algs = [MPRK22(1.0); MPRKO22(1.0, 0.75); SSPMPRK22(0.5, 1.0); MPRK43I(1.0, 0.5); MPRK43I(0.5, 0.75); MPRK43II(0.5); MPRK43II(2.0 / 3.0);
-        SSPMPRK43();
+        SSPMPRK43(); MPRK104();
         MPDeC(2); MPDeC(3); MPDeC(4); MPDeC(5); MPDeC(6); MPDeC(7); MPDeC(8); MPDeC(9); MPDeC(10)]
 labels = ["MPRK22(1.0)"; "MPRKO22(1.0, 0.75)"; "SSPMPRK22(0.5,1.0)"; "MPRK43I(1.0,0.5)"; "MPRK43I(0.5,0.75)";  "MPRK43II(0.5)"; "MPRK43II(2.0/3.0)";
-          "SSPMPRK43()";
+          "SSPMPRK43()"; "MPRK104";
           "MPDeC(2)"; "MPDeC(3)"; "MPDeC(4)"; "MPDeC(5)"; "MPDeC(6)"; "MPDeC(7)"; "MPDeC(8)"; "MPDeC(9)"; "MPDeC(10)"]
 
 # compute work-precision data
@@ -294,12 +296,15 @@ wp = work_precision_fixed(prob, algs, labels, dts, alg_ref; compute_error)
 
 # plot work-precision diagram
 plot(wp, labels; title = "Stratospheric reaction benchmark", legend = :outerright,
-     color = permutedims([1, 8, 2, repeat([3],2)..., repeat([4],2)..., 5, repeat([6],5)..., repeat([7],4)...]),
+     color = permutedims([1, 8, 2, repeat([3],2)..., repeat([4],2)..., 5, :black, repeat([6],5)..., repeat([7],4)...]),
      xlims = (10^-8, 10^2), xticks = 10.0 .^ (-8:1:2),
      ylims = (10^-5, 10^1), yticks = 10.0 .^ (-5:1:1), minorticks = 10)
 ```
 
-Apart from `SSPMPRK22(0.5, 1.0)` all schemes perform quite similar. We choose `MPRKO22(1.0, 0.75)`, `MPRK43II(0.5)` and `MPDeC(10)` for comparisons with other schemes.
+Apart from `SSPMPRK22(0.5, 1.0)` and `MPRK104` all schemes perform quite similar.
+The errors of `MPRK104` do not decrease for the step sizes considered here.
+For example, with the step size `dts[9]`, the `MPRK104` approximation of O₃ at the final time is about 50 times too small.
+We choose `MPRKO22(1.0, 0.75)`, `MPRK43II(0.5)` and `MPDeC(10)` for comparisons with other schemes.
 
 For the chosen time step sizes none of the above used standard schemes provides nonnegative solutions.
 
