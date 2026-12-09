@@ -197,6 +197,20 @@ All `MPDeC` behave quite similar and no performance benefit of higher-order `MPD
 For comparisons with other second- and third-order schemes from [OrdinaryDiffEq.jl](https://docs.sciml.ai/OrdinaryDiffEq/stable/) we choose the second-order scheme `MPRKO22(1.0, 0.75, small_constant = 1e-6)` and the third-order scheme `MPRK43I(0.5, 0.75, small_constant = 1e-6)`.
 To guarantee positive solutions of the [OrdinaryDiffEq.jl](https://docs.sciml.ai/OrdinaryDiffEq/stable/) methods, we select the solver option `isoutofdomain = isnegative`.
 
+Alternatively, nonnegative solutions can be obtained with the [`SanduProjection`](@ref), which projects negative approximations onto the nonnegative states with the same linear invariants (see also the [tutorial](@ref tutorial-sandu)).
+We use it with the Rosenbrock methods (dashed lines), but without `isoutofdomain = isnegative`.
+The linear invariants of the stratospheric reaction problem are given in [`prob_pds_stratreac`](@ref).
+With `save = false`, the values saved by `save_everystep = true` are those before a projection and can be negative, so we also pass `save_everystep = false` to the solver.
+
+```@example stratreac
+# linear invariants AT * u = b
+AT = [1.0 1.0 3.0 2.0 1.0 2.0;
+      0.0 0.0 0.0 0.0 1.0 1.0]
+b = AT * prob.u0
+proj = SanduProjection(AT, b; save = false)
+nothing # hide
+```
+
 ```@example stratreac
 # select reference MPRK methods
 algs1 = [MPRKO22(1.0, 0.75, small_constant = 1e-6); MPRK43I(0.5, 0.75, small_constant = 1e-6)]
@@ -206,39 +220,64 @@ labels1 = ["MPRKO22(1.0, 0.75, sc=1e-6)"; "MPRK43I(0.5, 0.75, sc=1e-6)"]
 algs2 = [TRBDF2(); Kvaerno3(); KenCarp3(); Rodas3(); ROS2(); ROS3(); Rosenbrock23()]
 labels2 = ["TRBDF2"; "Kvearno3"; "KenCarp3"; "Rodas3"; "ROS2"; "ROS3"; "Rosenbrock23"]
 
+# select Rosenbrock methods used with the Sandu projection
+algs2_sandu = [Rodas3(); ROS2(); ROS3(); Rosenbrock23()]
+labels2_sandu = ["Rodas3 + Sandu"; "ROS2 + Sandu"; "ROS3 + Sandu"; "Rosenbrock23 + Sandu"]
+
 # compute work-precision data
 wp = work_precision_adaptive(prob, algs1, labels1, abstols, reltols, alg_ref; compute_error)
 work_precision_adaptive!(wp, prob, algs2, labels2, abstols, reltols, alg_ref; compute_error,
                         isoutofdomain = isnegative)
+work_precision_adaptive!(wp, prob, algs2_sandu, labels2_sandu, abstols, reltols, alg_ref;
+                         compute_error, callback = proj, save_everystep = false)
 
 # plot work-precision diagram
-plot(wp, [labels1; labels2]; title = "Stratospheric reaction benchmark", legend = :topright,
-     color = permutedims([8, 3, repeat([4], 3)..., repeat([5], 4)...]),
+plot(wp, [labels1; labels2; labels2_sandu]; title = "Stratospheric reaction benchmark",
+     legend = :outerright,
+     color = permutedims([8, 3, repeat([4], 3)..., repeat([5], 4)..., repeat([6], 4)...]),
+     linestyle = permutedims([repeat([:solid], 9)..., repeat([:dash], 4)...]),
      xlims = (10^-8, 10^0), xticks = 10.0 .^ (-8:1:0),
-     ylims = (2*10^-4, 5*10^0), yticks = 10.0 .^ (-5:1:0), minorticks = 10)
+     ylims = (10^-5, 5*10^0), yticks = 10.0 .^ (-5:1:0), minorticks = 10)
 ```
 
 We see that MPRK methods are advantageous if low accuracy is acceptable.
 
+With the Sandu projection, `ROS2` and `Rosenbrock23` are more efficient than with `isoutofdomain = isnegative`, since steps with negative approximations are projected instead of rejected.
+For `Rodas3` and `ROS3`, however, the errors are much larger.
+The projection sets small negative concentrations to zero, e.g., the concentration of NO during the night.
+Afterwards, the solution is almost stationary until the next sunrise, and the step size control may choose a step over a large part of the following day.
+For `Rodas3` with `abstol = 1e-5`, for example, a single step covers more than 18 hours.
+
 In addition,  we compare `MPRKO22(1.0, 0.75, small_constant = 1e-6)` and  `MPRK43I(0.5, 0.75, small_constant = 1e-6)` to some [recommended solvers](https://docs.sciml.ai/DiffEqDocs/dev/solvers/ode_solve/) of higher order from [OrdinaryDiffEq.jl](https://docs.sciml.ai/OrdinaryDiffEq/stable/). Again, to guarantee positive solutions we select the solver option `isoutofdomain = isnegative`.
+
+As above, we also use the Rosenbrock methods with the Sandu projection (dashed lines) instead of `isoutofdomain = isnegative`.
 
 ```@example stratreac
 # select OrdinaryDiffEq methods
 algs3 = [Rodas5P(); Rodas4P(); RadauIIA5()]
 labels3 = ["Rodas5P"; "Rodas4P"; "RadauIIA5"]
 
+# select Rosenbrock methods used with the Sandu projection
+algs3_sandu = [Rodas5P(); Rodas4P()]
+labels3_sandu = ["Rodas5P + Sandu"; "Rodas4P + Sandu"]
+
 # compute work-precision data
 wp = work_precision_adaptive(prob, algs1, labels1, abstols, reltols, alg_ref; compute_error)
 work_precision_adaptive!(wp, prob, algs3, labels3, abstols, reltols, alg_ref; compute_error,
                         isoutofdomain = isnegative)
+work_precision_adaptive!(wp, prob, algs3_sandu, labels3_sandu, abstols, reltols, alg_ref;
+                         compute_error, callback = proj, save_everystep = false)
 
 # plot work-precision diagram
-plot(wp, [labels1; labels3]; title = "Stratospheric reaction benchmark", legend = :topright,
-     color = permutedims([8, 3, repeat([4], 3)...]),
-     xlims = (10^-7, 10^0), xticks = 10.0 .^ (-8:1:0),
-     ylims = (2*10^-4, 5*10^0), yticks = 10.0 .^ (-5:1:0), minorticks = 10)
+plot(wp, [labels1; labels3; labels3_sandu]; title = "Stratospheric reaction benchmark",
+     legend = :outerright,
+     color = permutedims([8, 3, repeat([4], 3)..., repeat([6], 2)...]),
+     linestyle = permutedims([repeat([:solid], 5)..., repeat([:dash], 2)...]),
+     xlims = (10^-8, 10^0), xticks = 10.0 .^ (-8:1:0),
+     ylims = (10^-5, 5*10^0), yticks = 10.0 .^ (-5:1:0), minorticks = 10)
 ```
 
+`Rodas5P` and `Rodas4P` are also more efficient with the Sandu projection than with `isoutofdomain = isnegative`.
 Again, it can be seen that MPRK methods are only advantageous if low accuracy is acceptable.
 
 ### Fixed time steps sizes
@@ -315,10 +354,41 @@ wp = work_precision_fixed(prob, algs, labels, dts, alg_ref; compute_error)
 
 # plot work-precision diagram
 plot(wp, labels; title = "Stratospheric reaction benchmark", legend = :bottomleft,
-     color = permutedims([8, 3, 7, repeat([4], 3)..., repeat([5], 4)..., repeat([6], 3)...]),
+     color = permutedims([8, 3, 7, repeat([4], 3)..., repeat([5], 4)..., repeat([6], 2)...]),
      xlims = (10^-8, 10^1), xticks = 10.0 .^ (-8:2:1),
      ylims = (10^-5, 10^1), yticks = 10.0 .^ (-5:1:1), minorticks = 10)
 ```
+
+With the [`SanduProjection`](@ref) defined above, all these standard schemes provide nonnegative solutions, at least for sufficiently small time step sizes.
+As for the adaptive schemes, we pass `save_everystep = false` to the solver.
+
+```@example stratreac
+# select reference MPRK methods
+algs1 = [MPRKO22(1.0, 0.75); MPRK43II(0.5); MPDeC(10)]
+labels1 = ["MPRKO22(1.0, 0.75)"; "MPRK43II(0.5)"; "MPDeC(10)"]
+
+# select OrdinaryDiffEq methods used with the Sandu projection
+algs2 = [TRBDF2(); Kvaerno3(); KenCarp3(); Rodas3(); ROS2(); ROS3(); Rosenbrock23();
+         Rodas5P(); Rodas4P()]
+labels2 = ["TRBDF2 + Sandu"; "Kvearno3 + Sandu"; "KenCarp3 + Sandu"; "Rodas3 + Sandu";
+           "ROS2 + Sandu"; "ROS3 + Sandu"; "Rosenbrock23 + Sandu"; "Rodas5P + Sandu";
+           "Rodas4P + Sandu"]
+
+# compute work-precision data
+wp = work_precision_fixed(prob, algs1, labels1, dts, alg_ref; compute_error)
+work_precision_fixed!(wp, prob, algs2, labels2, dts, alg_ref; compute_error,
+                      callback = proj, save_everystep = false)
+
+# plot work-precision diagram
+plot(wp, [labels1; labels2]; title = "Stratospheric reaction benchmark",
+     legend = :outerright,
+     color = permutedims([8, 3, 7, repeat([4], 3)..., repeat([5], 4)..., repeat([6], 2)...]),
+     linestyle = permutedims([repeat([:solid], 3)..., repeat([:dash], 9)...]),
+     xlims = (10^-14, 10^1), xticks = 10.0 .^ (-14:2:0),
+     ylims = (10^-5, 10^1), yticks = 10.0 .^ (-5:1:1), minorticks = 10)
+```
+
+With the Sandu projection, the standard schemes are considerably more accurate than the MPRK schemes for the same computing time.
 
 ## Package versions
 

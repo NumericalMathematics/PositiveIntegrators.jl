@@ -14,7 +14,6 @@
 using Documenter: Documenter, DocMeta, makedocs
 # `using` all exported names as in `docs/make.jl` to resolve cross-references
 using PositiveIntegrators
-using JuMP: JuMP # load JuMPExt
 
 const DOCS_SRC_DIR = joinpath(dirname(@__DIR__), "docs", "src")
 const REPO_URL = "https://github.com/NumericalMathematics/PositiveIntegrators.jl"
@@ -38,8 +37,7 @@ function build_docs_pages(pages::AbstractString...)
             cp(joinpath(DOCS_SRC_DIR, page), joinpath(root, "src", page))
         end
         makedocs(; root, source = "src", build = DOCS_BUILD_DIR,
-                 modules = [PositiveIntegrators,
-                     Base.get_extension(PositiveIntegrators, :JuMPExt)],
+                 modules = [PositiveIntegrators],
                  sitename = "PositiveIntegrators.jl (selected pages)",
                  format = Documenter.HTML(prettyurls = false, edit_link = nothing,
                                           repolink = REPO_URL,
