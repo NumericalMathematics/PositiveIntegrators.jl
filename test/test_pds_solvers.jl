@@ -1,6 +1,6 @@
 # Here we check that MPRK schemes require a PDSProblem or ConservativePDSProblem.
 # We also check that only permissible parameters can be used.
-@testitem "PDS solvers: error handling" setup=[Imports, TestHelpers] begin
+@testitem "PDS solvers: error handling" setup=[Imports, TestHelpers] tags=[:solvers_part1] begin
     f_oop = (u, p, t) -> u
     f_ip = (du, u, p, t) -> du .= u
     prob_oop = ODEProblem(f_oop, [1.0; 2.0], (0.0, 1.0))
@@ -110,7 +110,7 @@ end
 
 # Here we check that algorithms which accept input parameters return constants
 # of the requested type, independent of the type of the input parameters
-@testitem "Constant types" setup=[Imports, TestHelpers] begin
+@testitem "Constant types" setup=[Imports, TestHelpers] tags=[:solvers_part1] begin
     algs = (MPRK22(0.5f0), MPRK22(1.0f0), MPRK22(2.0f0), MPRKO22(1.0f0, 0.75f0),
             MPRK43I(1.0f0, 0.5f0),
             MPRK43I(0.5f0, 0.75f0), MPRK43II(0.5f0), MPRK43II(2.0f0 / 3.0f0),
@@ -142,7 +142,7 @@ end
 
 # Algorithms with parameters of one floating point type can be applied to
 # problems of another one
-@testitem "Parameter types differing from problem types" setup=[Imports, TestHelpers] begin
+@testitem "Parameter types differing from problem types" setup=[Imports, TestHelpers] tags=[:solvers_part1] begin
     P_linmod(u, p, t) = [0 u[2]; 5*u[1] 0]
     function P_linmod!(P, u, p, t)
         fill!(P, zero(eltype(P)))
@@ -176,7 +176,7 @@ end
 
 # The parameters of the algorithms are checked when the algorithms are constructed,
 # independent of the type of the problem
-@testitem "Parameter checks" setup=[Imports, TestHelpers] begin
+@testitem "Parameter checks" setup=[Imports, TestHelpers] tags=[:solvers_part1] begin
     @test_throws "MPRK22 requires α ≥ 1/2." MPRK22(0.25)
     @test_throws "MPRKO22 requires α ≥ 1/2." MPRKO22(0.25, 0.5)
     @test_throws "MPRK43I requires α ≥ 1/3 and α ≠ 2/3." MPRK43I(0.25, 0.5)
@@ -210,7 +210,7 @@ end
 
 # We check that Float32 inputs result in Float32 outputs
 # TODO: Use a tool such as LIKWID to check that no double-precision calculations are performed internally
-@testitem "Float32 input data" setup=[Imports, TestHelpers] begin
+@testitem "Float32 input data" setup=[Imports, TestHelpers] tags=[:solvers_part1] begin
     P_linmod(u, p, t) = [0 u[2]; 5*u[1] 0]
     u0 = [0.9f0, 0.1f0]
     prob = ConservativePDSProblem(P_linmod, u0, (0.0f0, 2.0f0))
@@ -282,7 +282,7 @@ end
 end
 
 # Here we check that MPE equals implicit Euler (IE) for a linear PDS
-@testitem "Linear model problem: MPE = IE?" setup=[Imports, TestHelpers] begin
+@testitem "Linear model problem: MPE = IE?" setup=[Imports, TestHelpers] tags=[:solvers_part1] begin
     # problem data
     u0 = [0.9, 0.1]
     tspan = (0.0, 2.0)
@@ -336,7 +336,7 @@ end
 end
 
 # Here we check that MPRK22(α) = SSPMPRK22(0,α)
-@testitem "MPRK22(α) = SSPMPRK22(0, α) = MPRK22(α, 0)" setup=[Imports, TestHelpers] begin
+@testitem "MPRK22(α) = SSPMPRK22(0, α) = MPRK22(α, 0)" setup=[Imports, TestHelpers] tags=[:solvers_part1] begin
     for α in (0.5, 2.0 / 3.0, 1.0, 2.0)
         # conservative PDS
         sol1 = solve(prob_pds_linmod, MPRK22(α))
@@ -365,7 +365,7 @@ end
 end
 
 # Here we check that MPRK22(1.0) = MPDeC(2)
-@testitem "MPRK22(1.0) = MPDeC(2)" setup=[Imports, TestHelpers] begin
+@testitem "MPRK22(1.0) = MPDeC(2)" setup=[Imports, TestHelpers] tags=[:solvers_part1] begin
     # conservative PDS
     sol1 = solve(prob_pds_linmod, MPRK22(1.0))
     sol2 = solve(prob_pds_linmod, MPDeC(2))
@@ -387,7 +387,7 @@ end
 end
 
 # Here we check that different linear solvers can be used
-@testitem "Different linear solvers" setup=[Imports, TestHelpers] begin
+@testitem "Different linear solvers" setup=[Imports, TestHelpers] tags=[:solvers_part1] begin
     # problem data
     u0 = [0.9, 0.1]
     tspan = (0.0, 2.0)
@@ -456,7 +456,7 @@ end
 # For the linear model problems, the system matrices have an off-diagonal entry
 # larger than 0.25 times the diagonal entry of its column for dt = 1 and only
 # smaller ones for dt = 0.01.
-@testitem "Failed linear solves" setup=[Imports, TestHelpers] begin
+@testitem "Failed linear solves" setup=[Imports, TestHelpers] tags=[:solvers_part1] begin
     linsolve = ThresholdLinsolve(0.25)
     algs = [MPE(; linsolve), MPRK22(1.0; linsolve), MPRK22(0.5; linsolve),
         MPRKO22(1.0, 0.75; linsolve), MPRK43I(1.0, 0.5; linsolve),
@@ -506,7 +506,7 @@ end
 # the results with a nonzero diagonal equal those with a zero diagonal for
 # out-of-place problems and in-place problems with all matrix types, and the sum of
 # the components is conserved.
-@testitem "Conservative PDS with nonzero diagonal of P" setup=[Imports, TestHelpers] begin
+@testitem "Conservative PDS with nonzero diagonal of P" setup=[Imports, TestHelpers] tags=[:solvers_part1] begin
     P_diag(u, p, t) = [0.3*u[1] u[2]; 5*u[1] 0.2*u[2]]
     P_zero(u, p, t) = [0 u[2]; 5*u[1] 0]
     function P_diag!(P, u, p, t)
@@ -552,7 +552,7 @@ end
 # x = σ .* w. The matrices of all storage types are M_classical * diag(σ) with the
 # classical matrix M_classical = I + B diag(1 ./ σ), and the solutions agree with
 # the solutions of the classical systems.
-@testitem "Patankar systems in weight form" setup=[Imports, TestHelpers] begin
+@testitem "Patankar systems in weight form" setup=[Imports, TestHelpers] tags=[:solvers_part1] begin
     n = 6
     # tridiagonal production terms, so that all storage types can be used
     P = Matrix(Tridiagonal([0.1 + i / n for i in 1:(n - 1)],
@@ -624,7 +624,7 @@ end
 
 # A Patankar weight denominator σ[j] = Inf gives column j = e_j of the classical
 # matrix. In weight form, column j is oneunit(σ[j]) * e_j and x[j] = w[j].
-@testitem "MPRK matrix with infinite denominators" setup=[Imports, TestHelpers] begin
+@testitem "MPRK matrix with infinite denominators" setup=[Imports, TestHelpers] tags=[:solvers_part1] begin
     P = [0.0 2.0 0.0; 1.5 0.0 3.0; 0.0 0.7 0.0]
     dt = 0.3
     σ = [0.5, Inf, 2.0]
@@ -789,7 +789,7 @@ end
 # entries are scaled by powers of two. Without the scaling, the Patankar weight
 # x[c] / σ[c] of a component with σ[c] = floatmin and no outflow that receives
 # x[c] > 4 overflows.
-@testitem "Column scaling of dense Patankar systems" setup=[Imports, TestHelpers] begin
+@testitem "Column scaling of dense Patankar systems" setup=[Imports, TestHelpers] tags=[:solvers_part1] begin
     # power of two of a column with the diagonal entry c and the denominator σj for the
     # bound σ_lo of the denominators
     function diagonal_scale(c, σj = one(c), σ_lo = nothing)
@@ -906,7 +906,7 @@ end
 # The scaling of columns with extreme diagonal entries leaves the other components of
 # the solution bitwise unchanged; without extreme entries, the solution is bitwise the
 # solution of the unscaled system.
-@testitem "Column scaling of dense Patankar systems (bitwise)" setup=[Imports, TestHelpers] begin
+@testitem "Column scaling of dense Patankar systems (bitwise)" setup=[Imports, TestHelpers] tags=[:solvers_part1] begin
     n = 4
     P = Matrix(Tridiagonal([1.0, 3.0, 0.5], zeros(n), [2.0, 0.7, 1.5]))
     dt = 0.3
@@ -980,7 +980,7 @@ end
 # porous medium equation) makes KLU report a failure, UMFPACK return non-finite values
 # with a successful return code, and LinearSolve's default sparse solver return a wrong
 # finite solution with a successful return code.
-@testitem "Column scaling of sparse Patankar systems" setup=[Imports, TestHelpers] begin
+@testitem "Column scaling of sparse Patankar systems" setup=[Imports, TestHelpers] tags=[:solvers_part1] begin
     @test PositiveIntegrators.column_scale(3.0) == 0.5
     @test PositiveIntegrators.column_scale(0.75) == 2.0
     @test PositiveIntegrators.column_scale(1.0) == 1.0
@@ -1051,7 +1051,7 @@ end
 # A tiny Patankar weight denominator σ[1] = floatmin makes the entries
 # dt * P[i, 1] / σ[1] of the classical matrix overflow to Inf. The matrix of the
 # weight form stays finite, and the solution is accurate.
-@testitem "Patankar systems with tiny denominators" setup=[Imports, TestHelpers] begin
+@testitem "Patankar systems with tiny denominators" setup=[Imports, TestHelpers] tags=[:solvers_part1] begin
     P = [0.0 2.0 0.0 1.0; 30.0 0.0 1.0 0.0; 10.0 4.0 0.0 2.0; 20.0 0.0 3.0 0.0]
     σ = [floatmin(), 0.5, 1.5, 2.0]
     b = [0.0, 1.0, 0.7, 0.3]
@@ -1091,7 +1091,7 @@ end
 # If σ[j] + B[j, j] > floatmax, the diagonal entry of the weight form overflows to Inf,
 # although the diagonal entry 1 + B[j, j] / σ[j] of the classical matrix is finite. The
 # solve fails instead of returning x[j] = 0.
-@testitem "Patankar systems with overflowing diagonal entries" setup=[Imports, TestHelpers] begin
+@testitem "Patankar systems with overflowing diagonal entries" setup=[Imports, TestHelpers] tags=[:solvers_part1] begin
     @testset "$T" for T in (Float16, Float32, Float64)
         u0 = T(0.75) * floatmax(T)
         σ = [u0, one(T)]
@@ -1137,7 +1137,7 @@ end
 # The column scaling of dual numbers is determined by their primal values. Without it,
 # the Patankar weight of the second component overflows in the first step. All schemes
 # use coefficients and small constants of the primal type.
-@testitem "Patankar systems with dual numbers" setup=[Imports, TestHelpers] begin
+@testitem "Patankar systems with dual numbers" setup=[Imports, TestHelpers] tags=[:solvers_part1] begin
     Dual = ForwardDiff.Dual
     @test PositiveIntegrators.column_scale(Dual(3.0, 1.0)) === 0.5
     @test PositiveIntegrators.column_scale(Dual(Dual(3.0f0, 1.0f0), 1.0f0)) === 0.5f0
@@ -1219,7 +1219,7 @@ end
 @testitem "Derivatives with respect to vanishing initial values" setup=[
     Imports,
     TestHelpers
-] begin
+] tags=[:solvers_part1] begin
     prod_oop(u, p, t) = [0 0; u[1] 0]
     prod_static(u, p, t) = @SMatrix [0 0; u[1] 0]
     function prod_ip!(P, u, p, t)
@@ -1323,7 +1323,7 @@ end
 # LinearSolve's default solver throws an exception for some singular `Tridiagonal`
 # matrices instead of reporting a failure. With `linsolve = nothing`, the schemes
 # use `LUFactorization` for `Tridiagonal` matrices, so that the step is rejected.
-@testitem "Tridiagonal matrices with linsolve = nothing" setup=[Imports, TestHelpers] begin
+@testitem "Tridiagonal matrices with linsolve = nothing" setup=[Imports, TestHelpers] tags=[:solvers_part1] begin
     @test PositiveIntegrators.linsolve_algorithm(nothing,
                                                  Tridiagonal(ones(2), ones(3),
                                                              ones(2))) isa
@@ -1369,7 +1369,7 @@ end
 # retries with a smaller dt and stops with ReturnCode.DtLessThanMin if dt falls below
 # dtmin or with ReturnCode.Unstable if dt becomes too small to advance the time. In all
 # cases, the last accepted value is the final value.
-@testitem "Rejected step attempts" setup=[Imports, TestHelpers] begin
+@testitem "Rejected step attempts" setup=[Imports, TestHelpers] tags=[:solvers_part1] begin
     # Linear model problem whose production terms are NaN for t > 0, so that
     # every step attempt starting at t = 0 produces non-finite values.
     nan_factor(t) = t > 0 ? NaN : 1.0
@@ -1585,7 +1585,7 @@ end
 
 # Building the MPRK matrix in place of the production matrix (M === P)
 # must give the same values as building it in a separate matrix.
-@testitem "Sparse MPRK matrix in place of P" setup=[Imports, TestHelpers] begin
+@testitem "Sparse MPRK matrix in place of P" setup=[Imports, TestHelpers] tags=[:solvers_part2] begin
     n = 20
     P = sparse([mod(i * j + i, 7) == 0 ? 1 + i / j : 0.0 for i in 1:n, j in 1:n]) +
         spdiagm(0 => ones(n))
@@ -1643,7 +1643,7 @@ end
 
 # Here we check that in-place and out-of-place implementations
 # deliver the same results
-@testitem "Different matrix types (conservative)" setup=[Imports, TestHelpers] begin
+@testitem "Different matrix types (conservative)" setup=[Imports, TestHelpers] tags=[:solvers_part2] begin
     prod_1! = (P, u, p, t) -> begin
         fill!(P, zero(eltype(P)))
         for i in 1:(length(u) - 1)
@@ -1739,7 +1739,7 @@ end
     end
 end
 
-@testitem "Different matrix types (conservative, adaptive)" setup=[Imports, TestHelpers] begin
+@testitem "Different matrix types (conservative, adaptive)" setup=[Imports, TestHelpers] tags=[:solvers_part2] begin
     prod_1! = (P, u, p, t) -> begin
         fill!(P, zero(eltype(P)))
         for i in 1:(length(u) - 1)
@@ -1828,7 +1828,7 @@ end
 
 # Here we check that in-place and out-of-place implementations
 # deliver the same results
-@testitem "Different matrix types (nonconservative)" setup=[Imports, TestHelpers] begin
+@testitem "Different matrix types (nonconservative)" setup=[Imports, TestHelpers] tags=[:solvers_part2] begin
     prod_1! = (P, u, p, t) -> begin
         fill!(P, zero(eltype(P)))
         for i in 1:(length(u) - 1)
@@ -1958,7 +1958,7 @@ end
     end
 end
 
-@testitem "Different matrix types (nonconservative, adaptive)" setup=[Imports, TestHelpers] begin
+@testitem "Different matrix types (nonconservative, adaptive)" setup=[Imports, TestHelpers] tags=[:solvers_part2] begin
     prod_1! = (P, u, p, t) -> begin
         fill!(P, zero(eltype(P)))
         for i in 1:(length(u) - 1)
@@ -2087,7 +2087,7 @@ end
 # Out-of-place production functions returning sparse matrices with
 # and without stored diagonal entries must give the same results as
 # dense production matrices.
-@testitem "Sparse matrices (out-of-place)" setup=[Imports, TestHelpers] begin
+@testitem "Sparse matrices (out-of-place)" setup=[Imports, TestHelpers] tags=[:solvers_part2] begin
     prod_c! = (P, u, p, t) -> begin
         fill!(P, zero(eltype(P)))
         for i in 1:(length(u) - 1)
@@ -2169,7 +2169,7 @@ end
 # Here we check that the type of p_prototype actually
 # defines the types of the Ps inside the algorithm caches.
 # We test sparse, tridiagonal, and dense matrices.
-@testitem "Prototype type check" setup=[Imports, TestHelpers] begin
+@testitem "Prototype type check" setup=[Imports, TestHelpers] tags=[:solvers_part2] begin
     #prod and dest functions
     prod_inner! = (P, u, p, t) -> begin
         fill!(P, zero(eltype(P)))
@@ -2258,7 +2258,7 @@ end
 @testitem "Convergence tests (conservative, with interpolation)" setup=[
     Imports,
     TestHelpers
-] begin
+] tags=[:solvers_part3] begin
     algs = (MPE(), MPRK22(0.5), MPRK22(1.0), MPRK22(2.0), MPRKO22(1.0, 0.75),
             SSPMPRK22(0.5, 1.0),
             MPDeC(2), MPDeC(2, nodes = :lagrange))
@@ -2301,7 +2301,7 @@ end
 @testitem "Convergence tests (nonconservative, with interpolation)" setup=[
     Imports,
     TestHelpers
-] begin
+] tags=[:solvers_part3] begin
     algs = (MPE(), MPRK22(0.5), MPRK22(1.0), MPRK22(2.0), MPRKO22(1.0, 0.75),
             SSPMPRK22(0.5, 1.0),
             MPDeC(2), MPDeC(2; nodes = :lagrange))
@@ -2339,7 +2339,7 @@ end
 @testitem "Convergence tests (conservative, without interpolation)" setup=[
     Imports,
     TestHelpers
-] begin
+] tags=[:solvers_part3] begin
     dts = 0.5 .^ (4:12)
     problems = (prob_pds_linmod, prob_pds_linmod_array,
                 prob_pds_linmod_mvector, prob_pds_linmod_inplace)
@@ -2357,7 +2357,7 @@ end
 @testitem "Convergence tests (nonconservative, without interpolation)" setup=[
     Imports,
     TestHelpers
-] begin
+] tags=[:solvers_part3] begin
     dts = 0.5 .^ (4:12)
     problems = (prob_pds_linmod_nonconservative,
                 prob_pds_linmod_nonconservative_inplace)
@@ -2371,7 +2371,7 @@ end
     end
 end
 
-@testitem "Interpolation tests (conservative)" setup=[Imports, TestHelpers] begin
+@testitem "Interpolation tests (conservative)" setup=[Imports, TestHelpers] tags=[:solvers_part3] begin
     algs = (MPE(), MPRK22(0.5), MPRK22(1.0), MPRK22(2.0), MPRKO22(1.0, 0.75),
             MPRK43I(1.0, 0.5),
             MPRK43I(0.5, 0.75), MPRK43II(0.5), MPRK43II(2.0 / 3.0),
@@ -2399,7 +2399,7 @@ end
 @testitem "Check convergence order (nonautonomous conservative PDS)" setup=[
     Imports,
     TestHelpers
-] begin
+] tags=[:solvers_part3] begin
     prod! = (P, u, p, t) -> begin
         fill!(P, zero(eltype(P)))
         P[1, 2] = sin(t)^2 * u[2]
@@ -2433,7 +2433,7 @@ end
 @testitem "Check convergence order (nonautonomous nonconservative PDS)" setup=[
     Imports,
     TestHelpers
-] begin
+] tags=[:solvers_part3] begin
     prod! = (P, u, p, t) -> begin
         fill!(P, zero(eltype(P)))
         P[1, 2] = sin(t)^2 * u[2]
@@ -2478,7 +2478,7 @@ end
     end
 end
 
-@testitem "Convergence of higher order schemes (autonomous)" setup=[Imports, TestHelpers] begin
+@testitem "Convergence of higher order schemes (autonomous)" setup=[Imports, TestHelpers] tags=[:solvers_part3] begin
     function f_analytic(u0, p, t)
         u₁⁰, u₂⁰ = u0
         a, b = p
@@ -2560,7 +2560,7 @@ end
     end
 end
 
-@testitem "Convergence of higher order schemes (nonautonomous)" setup=[Imports, TestHelpers] begin
+@testitem "Convergence of higher order schemes (nonautonomous)" setup=[Imports, TestHelpers] tags=[:solvers_part3] begin
     prod! = (P, u, p, t) -> begin
         fill!(P, zero(eltype(P)))
         P[1, 2] = sin(t)^2 * u[2]
@@ -2651,7 +2651,7 @@ end
     end
 end
 
-@testitem "Interpolation tests (nonconservative)" setup=[Imports, TestHelpers] begin
+@testitem "Interpolation tests (nonconservative)" setup=[Imports, TestHelpers] tags=[:solvers_part3] begin
     algs = (MPE(), MPRK22(0.5), MPRK22(1.0), MPRK22(2.0), MPRKO22(1.0, 0.75),
             MPRK43I(1.0, 0.5),
             MPRK43I(0.5, 0.75), MPRK43II(0.5), MPRK43II(2.0 / 3.0),
@@ -2670,7 +2670,7 @@ end
 end
 
 # Check that the schemes accept zero initial values
-@testitem "Zero initial values" setup=[Imports, TestHelpers] begin
+@testitem "Zero initial values" setup=[Imports, TestHelpers] tags=[:solvers_part3] begin
     # Do a single step and check that no NaNs occur
     u0 = [1.0, 0.0]
     dt = 1.0
@@ -2721,7 +2721,7 @@ end
 
 # Check that approximations, and thus the Patankar weights,
 # remain positive to avoid division by zero.
-@testitem "Positivity check" setup=[Imports, TestHelpers] begin
+@testitem "Positivity check" setup=[Imports, TestHelpers] tags=[:solvers_part3] begin
     # For this problem u[1] decreases montonically to 0 very fast.
     # We perform 10^5 steps and check that u[end] does not contain any NaNs
     u0 = [0.9, 0.1]
@@ -2774,7 +2774,7 @@ end
 
 # Here we check that the implemented schemes can solve the predefined PDS
 # (at least for specific parameters)
-@testitem "PDS problem library (adaptive schemes)" setup=[Imports, TestHelpers] begin
+@testitem "PDS problem library (adaptive schemes)" setup=[Imports, TestHelpers] tags=[:solvers_part3] begin
     algs = [MPRK22(0.5), MPRK22(1.0), MPRKO22(1.0, 0.75), MPRK43I(1.0, 0.5),
         MPRK43I(0.5, 0.75),
         MPRK43II(2.0 / 3.0), MPRK43II(0.5), SSPMPRK22(0.5, 1.0), MPRK104()]
@@ -2811,7 +2811,7 @@ end
 end
 
 # Here we check that the implemented schemes can solve the predefined PDS.
-@testitem "PDS problem library (non-adaptive schemes)" setup=[Imports, TestHelpers] begin
+@testitem "PDS problem library (non-adaptive schemes)" setup=[Imports, TestHelpers] tags=[:solvers_part3] begin
     algs = (MPE(), SSPMPRK43())
     #prob_pds_robertson not included
     probs = (prob_pds_linmod, prob_pds_linmod_inplace, prob_pds_nonlinmod,
@@ -2828,7 +2828,7 @@ end
     end
 end
 
-@testitem "HIRES reference solution" setup=[Imports, TestHelpers] begin
+@testitem "HIRES reference solution" setup=[Imports, TestHelpers] tags=[:solvers_part3] begin
     # Reference values at t = 321.8122 from the Test Set for IVP Solvers,
     # https://archimede.uniba.it/~testset/
     u_ref = [0.7371312573325668e-3, 0.1442485726316185e-3,
@@ -2843,7 +2843,7 @@ end
 end
 
 #Here we check the different possibilities to define small_constant.
-@testitem "Different possibilities to set small_constant" setup=[Imports, TestHelpers] begin
+@testitem "Different possibilities to set small_constant" setup=[Imports, TestHelpers] tags=[:solvers_part3] begin
     # For this problem u[1] decreases montonically to 0 very fast.
     u0 = [0.9, 0.1]
     tspan = (0.0, 100.0)
@@ -2904,7 +2904,7 @@ end
 # u'(t) = q * t^(q-1) exactly for q from 1 to the order of the method.
 # This is also true for MPDeC as long as the theta matrix is nonnegative, i.e. K = 2.
 # Nevertheless, the results of most MPDeC schemes are good enough to pass this test
-@testitem "Exact solutions (RK)" setup=[Imports, TestHelpers] begin
+@testitem "Exact solutions (RK)" setup=[Imports, TestHelpers] tags=[:solvers_part3] begin
     algs = [MPE(), MPRK22(0.5), MPRK22(1.0), MPRK22(2.0), MPRKO22(1.0, 0.75),
         MPRK43I(1.0, 0.5), MPRK43I(0.5, 0.75), MPRK43II(0.5),
         MPRK43II(2.0 / 3.0), SSPMPRK22(0.5, 1.0), SSPMPRK43(), MPRK104()]
@@ -2946,7 +2946,7 @@ end
 @testitem "MPRK104: Patankar-weight denominators and work per step" setup=[
     Imports,
     TestHelpers
-] begin
+] tags=[:solvers_part3] begin
     # The Patankar-weight denominators of MPRK104 are the embedded second-order
     # approximations of MPRK43I(0.5, 0.75) with step sizes dt / 2 (ρ23) and dt (ρ4)
     # and the third-order MPRK43I(0.5, 0.75) solution with step size dt (σ).
@@ -3009,7 +3009,7 @@ end
 
 # Here we check that MPE integrates u'(t) = -(a0 * b1)/(b0 + b1  * t)^2 exactly.
 # The solution is u(t) = a0/(b0 + b1 * t)
-@testitem "Exact solutions (MPE)" setup=[Imports, TestHelpers] begin
+@testitem "Exact solutions (MPE)" setup=[Imports, TestHelpers] tags=[:solvers_part3] begin
     alg = MPE()
     u_exact(t) = 1 / (2 + 3 * t)
     f(t) = -3 / (2 + 3 * t)^2
