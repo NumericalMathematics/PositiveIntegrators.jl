@@ -66,6 +66,8 @@ for human readability.
 - MPDeC methods of Öffner and Torlo
 - MPRKO22 methods of Ávila et al.
 - HIRES test problem `prob_pds_hires`
+- `work_precision_fixed` and `work_precision_fixed!` pass additional keyword
+  arguments on to `solve`, e.g., a `SanduProjection` as `callback`
 
 ## Changes when updating to v0.2 from v0.1.x
 

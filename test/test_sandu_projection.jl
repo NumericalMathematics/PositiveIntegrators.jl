@@ -208,6 +208,17 @@ end
         check_kkt(ones(1, 5), [1.0], zeros(5), u, g, z; rtol = 1e-12)
     end
 
+    @testset "prob_pds_stratreac, large negative components" begin
+        # state of Rosenbrock23() with dt = 2880 for prob_pds_stratreac; the free
+        # component z_6 ≈ 1.1e9 is computed from u_6 ≈ 1.2e11 with cancellation
+        AT = [1.0 1.0 3.0 2.0 1.0 2.0; 0.0 0.0 0.0 0.0 1.0 1.0]
+        b = AT * prob_pds_stratreac.u0
+        u = [-16.687234511000927, -2.0796225657055598e8, -9.129870442016754e10,
+            1.6970874454120724e16, -1.2365423418724411e11, 1.2475123418724399e11]
+        z, g = project(AT, b, 0.0, u)
+        check_kkt(AT, b, zeros(6), u, g, z; rtol = 1e-10)
+    end
+
     @testset "number types" begin
         u = [-0.1, 0.5, 0.3, 0.4]
         AT = [1 1 1 1; 0 1 2 0]

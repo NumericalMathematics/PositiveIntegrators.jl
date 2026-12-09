@@ -275,14 +275,17 @@ function sandu_slope!(proj::SanduProjection, t)
 end
 
 # relative residuals of the linear invariants
+# A free component zᵢ = uᵢ + vᵢ / gᵢ has a rounding error of the size eps(|uᵢ|) also
+# if |zᵢ| ≪ |uᵢ|, e.g., for a large negative uᵢ. Thus, |uᵢ| is included in the scale.
 function sandu_converged(proj::SanduProjection{T}) where {T}
-    (; AT, b, z, r) = proj
+    (; AT, b, eps, u, z, r) = proj
     m, n = size(AT)
     tol = 8 * Base.eps(T)
     for k in 1:m
         scale = abs(b[k])
         for i in 1:n
-            scale += abs(AT[k, i] * z[i])
+            zi = z[i] > eps[i] ? abs(z[i]) + abs(u[i]) : abs(z[i])
+            scale += abs(AT[k, i]) * zi
         end
         abs(r[k]) > tol * scale && return false
     end

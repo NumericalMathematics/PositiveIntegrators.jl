@@ -158,3 +158,20 @@ end
         end
     end
 end
+
+@testitem "work-precision fixed with keyword arguments" setup=[Imports, TestHelpers] begin
+    # The explicit Euler method produces negative values for these step sizes, which
+    # are avoided by a SanduProjection passed to solve via the keyword arguments.
+    prob = prob_pds_linmod
+    dts = [0.5; 0.25]
+    AT = [1.0 1.0]
+    b = AT * prob.u0
+    proj = SanduProjection(AT, b; save = false)
+    wp = work_precision_fixed(prob, [Euler()], ["Euler"], dts, Vern7();
+                              seconds = 0.1, numruns = 2)
+    @test all(==((Inf, Inf)), wp["Euler"])
+    work_precision_fixed!(wp, prob, [Euler()], ["Euler + Sandu"], dts, Vern7();
+                          seconds = 0.1, numruns = 2, callback = proj,
+                          save_everystep = false)
+    @test all(x -> all(isfinite, x), wp["Euler + Sandu"])
+end

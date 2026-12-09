@@ -113,10 +113,10 @@ function _compute_time(benchmark_f, seconds, numruns)
     return time
 end
 
-function compute_time_fixed(dt, prob, alg, seconds, numruns)
-    benchmark_f = let dt = dt, prob = prob, alg = alg
+function compute_time_fixed(dt, prob, alg, seconds, numruns, kwargs...)
+    benchmark_f = let dt = dt, prob = prob, alg = alg, kwargs = kwargs
         () -> @elapsed solve(prob, alg; dt, adaptive = false,
-                             save_everystep = false)
+                             save_everystep = false, kwargs...)
     end
 
     return _compute_time(benchmark_f, seconds, numruns)
@@ -137,15 +137,15 @@ end
     work_precision_fixed!(dict, prob, algs, labels, dts, alg_ref;
                           compute_error = rel_max_error_tend,
                           seconds = 2,
-                          numruns = 20)
-    )
+                          numruns = 20,
+                          kwargs...)
 
 Adds work-precision data to the dictionary `dict`, which was created with `work_precion_fixed`.
 See [`work_precision_fixed`](@ref) for the meaning of the inputs.
 """
 function work_precision_fixed!(dict, prob, algs, labels, dts, alg_ref;
                                compute_error = rel_max_error_tend, seconds = 2,
-                               numruns = 20)
+                               numruns = 20, kwargs...)
     tspan = prob.tspan
     dt_ref = (last(tspan) - first(tspan)) ./ 1e5
     ref_sol = solve(prob, alg_ref; dt = dt_ref, adaptive = false, save_everystep = true)
@@ -158,10 +158,12 @@ function work_precision_fixed!(dict, prob, algs, labels, dts, alg_ref;
             for (i, dt) in enumerate(dts)
                 error_time[i] = (Inf, Inf)
                 try
-                    sol = solve(prob, alg; dt, adaptive = false, save_everystep = true)
+                    sol = solve(prob, alg; dt, adaptive = false, save_everystep = true,
+                                kwargs...)
                     if SciMLBase.successful_retcode(sol) && isnonnegative(sol)
                         error = compute_error(sol, ref_sol(sol.t))
-                        time = compute_time_fixed(dt, prob, alg, seconds, numruns)
+                        time = compute_time_fixed(dt, prob, alg, seconds, numruns,
+                                                  kwargs...)
 
                         error_time[i] = (error, time)
                     else
@@ -179,7 +181,8 @@ end
     work_precision_fixed(prob, algs, labels, dts, alg_ref;
                          compute_error = rel_max_error_tend,
                          seconds = 2,
-                         numruns = 20)
+                         numruns = 20,
+                         kwargs...)
 
 Returns a dictionary to create work-precision diagrams.
 The problem `prob` is solved by each algorithm in `algs` for all the step sizes defined in `dts`.
@@ -187,6 +190,7 @@ For each step size the error and computing time are stored in the dictionary.
 If the solve is not successful for a given step size, then `(Inf, Inf)` is stored in the dictionary.
 The strings in the array `labels` are used as keys of the dictionary.
 The reference solution used for error computations is computed with the algorithm `alg_ref`.
+Additional keyword arguments are passed on to `solve`, but not when computing the reference solution.
 
 ### Keyword arguments: ###
 
@@ -196,10 +200,10 @@ The reference solution used for error computations is computed with the algorith
 """
 function work_precision_fixed(prob, algs, labels, dts, alg_ref;
                               compute_error = rel_max_error_tend,
-                              seconds = 2, numruns = 20)
+                              seconds = 2, numruns = 20, kwargs...)
     dict = Dict(label => [] for label in labels)
     work_precision_fixed!(dict, prob, algs, labels, dts, alg_ref; compute_error, seconds,
-                          numruns)
+                          numruns, kwargs...)
     return dict
 end
 
