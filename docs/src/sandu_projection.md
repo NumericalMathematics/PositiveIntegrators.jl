@@ -28,7 +28,7 @@ plot!(sol, ylims = (-2.5, 12.5), denseplot = false,  markers = :circle, linewidt
 The plot shows the numerical solution obtained with `ROS2` compared to a reference solution (dashed lines).
 We see that the `ROS2` method produces negative approximations, which can occur because Rosenbrock methods are not positivity-preserving. For the NPZD problem, however, this is fatal and leads to a completely unacceptable numerical solution. It is therefore particularly important to use techniques that guarantee positivity of the numerical approximations for this problem. We achieve this below with the [`SanduProjection`](@ref).
 
-The [`SanduProjection`](@ref) solves a quadratic optimization problem (QP) with [Clarabel.jl](https://clarabel.org/stable/), so we need to load Clarabel.jl.
+The [`SanduProjection`](@ref) solves a quadratic optimization problem (QP) with a specialized solver, so no optimization package is needed.
 
 In addition, we need to specify the linear invariants of the problem. 
 The only linear invariant of the NPZD problem is ``N(t)+P(t)+Z(t)+D(t)=N(0)+P(0)+Z(0)+D(0)=15`` for all times ``t≥0``.
@@ -41,8 +41,6 @@ with ``\mathbf{A}^T = [1.0,\  1.0,\  1.0,\  1.0]`` and ``\mathbf{b} = [15]``.
 The projection method [`SanduProjection`](@ref) is implemented as a callback and hence, must be passed as an argument to the keyword `callback`. In addition, we must also use `save_everystep = false`.
 
 ```@example Sandu_NPZD
-using Clarabel
-
 AT = [1.0 1.0 1.0 1.0]
 b = [15.0]
 proj = SanduProjection(AT, b)
@@ -74,7 +72,7 @@ versioninfo()
 println()
 
 using Pkg
-Pkg.status(["PositiveIntegrators", "Clarabel", "OrdinaryDiffEqRosenbrock", "Plots"],
+Pkg.status(["PositiveIntegrators", "OrdinaryDiffEqRosenbrock", "Plots"],
            mode=PKGMODE_MANIFEST)
 nothing # hide
 ```

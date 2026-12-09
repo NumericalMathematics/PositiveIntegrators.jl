@@ -25,8 +25,6 @@ never stage them, so do not use `git add -A` or `git add .`.
 
 ## Repository layout
 
-- `ext/ClarabelExt.jl`: package extension implementing `SanduProjection` (loaded
-  with Clarabel.jl).
 - `test/`: the test suite as `@testitem`s
   ([TestItems.jl](https://github.com/julia-testitems/TestItems.jl)), grouped
   by topic in `test/test_*.jl`. `test/runtests.jl` only calls
@@ -79,6 +77,9 @@ never stage them, so do not use `git add -A` or `git add .`.
   be applied to the others.
 - `src/mprk.jl` contains the schemes `MPE`, `MPRK22`, `MPRK43I`, and
   `MPRK43II`.
+- `src/sandu_projection.jl`: the callback `SanduProjection`. Its quadratic
+  programs are solved by a semismooth Newton method for the dual problem, whose
+  unknowns are the multipliers of the linear invariants.
 - Each scheme follows the OrdinaryDiffEqCore.jl pattern: an algorithm type, a
   constant cache for out-of-place and a mutable cache for in-place problems
   (`alg_cache`), `initialize!`, and `perform_step!`. `src/interpolation.jl`
@@ -296,7 +297,7 @@ preserved, and the solution agrees with published reference values.
   whole repository. Other versions format differently, so use the pinned
   version in `run_agents/formatter/`, e.g., from the root of the repository,
   ```bash
-  julia --project=run_agents/formatter -e 'using JuliaFormatter; println(format(["src", "test", "docs", "ext", "utils"]))'
+  julia --project=run_agents/formatter -e 'using JuliaFormatter; println(format(["src", "test", "docs", "utils"]))'
   ```
   `format` returns `true` if all files were already formatted; otherwise, it
   formats them in place and returns `false`. After formatting, re-check
