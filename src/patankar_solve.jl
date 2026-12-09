@@ -13,6 +13,17 @@
 # M is a nonsingular M-matrix and w ≥ 0 for b ≥ 0. For σ[j] = Inf, column j is set to
 # the limit e_j of the classical matrix (see `set_unit_column!`).
 #
+# Optional positive column scales r (argument `scales` of `basic_patankar_step`,
+# `basic_patankar_step!`, `build_mprk_matrix`, and `build_mprk_matrix!`; `nothing` means
+# r = 1) multiply the columns of B. The caller passes the scaled denominators σ .* r
+# instead of σ, so that the builders assemble
+#   M diag(r) = diag(σ .* r) + B diag(r),
+# whose solution is w ./ r with the unchanged x = (σ .* r) .* (w ./ r) = σ .* w. The
+# right-hand side b is not scaled. MPRK104 uses r[j] = 1 / σ[j] for large auxiliary
+# denominators and number types with partials (see `mprk104_auxiliary_column`); then
+# column j is the column e_j + B[:, j] / σ[j] of the classical matrix, whose partials
+# remain finite although those of σ[j] can overflow.
+#
 # Before the solve, columns of M are multiplied by powers of two s[j], and
 # x = (σ .* s) .* y with the solution y of the scaled system (see `scale_columns!`):
 # - Sparse matrices: all columns. Sparse LU factorizations (e.g., KLU and UMFPACK) can
@@ -396,15 +407,16 @@ end
 # out-of-place implementations
 # Version for PDSFunctions (non-conservative PDS)
 @muladd function basic_patankar_step(v, P, σ, dt, linsolve, stats, d::AbstractVector,
-                                     P2 = P)
+                                     P2 = P, scales = nothing)
     rhs = v + dt * diag(P2)
-    M = build_mprk_matrix(P, σ, dt, d)
+    M = build_mprk_matrix(P, σ, dt, d, scales)
     return patankar_solve(M, rhs, σ, linsolve, stats)
 end
 
 # Version for ConservativePDSFunctions (conservative PDS)
-function basic_patankar_step(v, P, σ, dt, linsolve, stats, d::Nothing, P2 = P)
-    M = build_mprk_matrix(P, σ, dt)
+function basic_patankar_step(v, P, σ, dt, linsolve, stats, d::Nothing, P2 = P,
+                             scales = nothing)
+    M = build_mprk_matrix(P, σ, dt, nothing, scales)
     return patankar_solve(M, v, σ, linsolve, stats)
 end
 
@@ -418,26 +430,28 @@ end
 end
 
 # in-place version for PDSProblems; u may alias σ but not `linsolve.b`
-@inline function basic_patankar_step!(u, v, P, d::AbstractArray, σ, dt, linsolve, stats)
+@inline function basic_patankar_step!(u, v, P, d::AbstractArray, σ, dt, linsolve, stats,
+                                      scales = nothing)
     b = linsolve.b
     b .= v
 
     add_diagonal!(b, P, dt)
 
-    return build_and_solve!(u, P, σ, dt, d, linsolve, stats)
+    return build_and_solve!(u, P, σ, dt, d, linsolve, stats, scales)
 end
 
 # in-place version for ConservativePDSProblems; u may alias σ but not `linsolve.b`
-@inline function basic_patankar_step!(u, v, P, d::Nothing, σ, dt, linsolve, stats)
+@inline function basic_patankar_step!(u, v, P, d::Nothing, σ, dt, linsolve, stats,
+                                      scales = nothing)
     b = linsolve.b
     b .= v
 
-    return build_and_solve!(u, P, σ, dt, d, linsolve, stats)
+    return build_and_solve!(u, P, σ, dt, d, linsolve, stats, scales)
 end
 
 # Build the Patankar system in place of P and solve it with `patankar_solve!` for the
 # right-hand side `linsolve.b`
-@inline function build_and_solve!(u, P, σ, dt, d, linsolve, stats)
-    build_mprk_matrix!(P, P, σ, dt, d)
+@inline function build_and_solve!(u, P, σ, dt, d, linsolve, stats, scales = nothing)
+    build_mprk_matrix!(P, P, σ, dt, d, scales)
     return patankar_solve!(u, P, linsolve.b, σ, linsolve, stats)
 end

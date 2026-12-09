@@ -1,25 +1,37 @@
 ### build_mprk_matrix ############################################################
 # These functions build the system matrix M = diag(σ) + B of the weight form of the
 # Patankar step, see "Patankar linear systems" in `patankar_solve.jl`.
+# A caller that has already scaled the denominators σ can supply the same column
+# scales for B. These scales do not apply to the production terms in the right-hand side.
+
+@inline scale_rate(x, ::Nothing, j) = x
+@inline scale_rate(x, scales, j) = x * scales[j]
+
+check_scales(::Nothing, n) = nothing
+function check_scales(scales, n)
+    Base.require_one_based_indexing(scales)
+    @assert length(scales) == n
+    return nothing
+end
 
 # out-of-place for dense matrices
-function build_mprk_matrix(P, σ, dt, d = nothing)
+function build_mprk_matrix(P, σ, dt, d = nothing, scales = nothing)
     # re-use the in-place version implemented below
     M = similar(P)
 
-    build_mprk_matrix!(M, P, σ, dt, d)
+    build_mprk_matrix!(M, P, σ, dt, d, scales)
 
     return M
 end
 
 # out-of-place for sparse matrices
-function build_mprk_matrix(P::AbstractSparseMatrix, σ, dt, d = nothing)
+function build_mprk_matrix(P::AbstractSparseMatrix, σ, dt, d = nothing, scales = nothing)
     # M must store all diagonal entries, but P need not store them. For example,
     # broadcasting drops stored zeros of the production terms, see
     # https://github.com/JuliaSparse/SparseArrays.jl/issues/190
     M = _p_prototype(P)
 
-    build_mprk_matrix!(M, P, σ, dt, d)
+    build_mprk_matrix!(M, P, σ, dt, d, scales)
 
     return M
 end
@@ -35,14 +47,15 @@ end
     return res
 end
 @muladd @inline function build_mprk_matrix(P::StaticMatrix{N, N, T}, σ, dt,
-                                           d = nothing) where {N, T}
+                                           d = nothing, scales = nothing) where {N, T}
+    check_scales(scales, N)
     M = SMatrix{N, N, T}((i == j) ?
                          # diagonal: sum over P[k, i] where k != i
                          add_denominator(σ[i], dt,
                                          sum_offdiagonal_col(P, i) +
-                                         (d === nothing ? zero(T) : d[i])) :
+                                         (d === nothing ? zero(T) : d[i]), scales, i) :
                          # off-diagonal
-                         -(dt * P[i, j])
+                         -scale_rate(dt * P[i, j], scales, j)
                          for i in 1:N, j in 1:N)
     any(isinf, σ) || return M
     # see `set_unit_column!`
@@ -55,46 +68,37 @@ end
 end
 
 # in-place for dense arrays
-@muladd function build_mprk_matrix!(M, P, σ, dt, d = nothing)
-    # M[i,i] = σ[i] + dt * (d[i] + sum_j≠i P[j,i])
-    # M[i,j] = -dt * P[i,j]
-    # TODO: the performance of this can likely be improved
+@muladd function build_mprk_matrix!(M, P, σ, dt, d = nothing, scales = nothing)
+    # M[i,i] = σ[i] + dt * (d[i] + sum_j≠i P[j,i]) * r[i]
+    # M[i,j] = -dt * P[i,j] * r[j]
+    # with the column scales r = scales (r = 1 for scales === nothing)
     Base.require_one_based_indexing(M, P, σ)
     @assert size(M, 1) == size(M, 2) == size(P, 1) == size(P, 2) == length(σ)
     if !isnothing(d)
         Base.require_one_based_indexing(d)
         @assert length(σ) == length(d)
     end
+    check_scales(scales, length(σ))
 
     zeroM = zero(eltype(P))
 
-    # The diagonal accumulates dt * (d[i] + sum_j≠i P[j,i]) first
-    if isnothing(d)
-        @inbounds for i in eachindex(σ)
-            M[i, i] = zeroM
-        end
-    else
-        # nonconservative destruction terms (PDSFunctions only!)
-        @inbounds for i in eachindex(d)
-            M[i, i] = dt * d[i]
-        end
-    end
-
-    # Run through P and fill M accordingly.
-    # If P[i,j] ≠ 0 set M[i,j] = -dt*P[i,j] and add dt*P[i,j] to M[j,j].
-    @inbounds for I in CartesianIndices(P)
-        if I[1] != I[2]
-            if !iszero(P[I])
-                dtP = dt * P[I]
-                M[I] = -dtP
-                M[I[2], I[2]] += dtP
-            else
-                M[I] = zeroM
+    # Accumulate each diagonal locally while writing the rest of its column.
+    @inbounds for j in axes(P, 2)
+        Bjj = convert(eltype(M), isnothing(d) ? zeroM : scale_rate(dt * d[j], scales, j))
+        for i in axes(P, 1)
+            if i != j
+                Pij = P[i, j]
+                if !iszero(Pij)
+                    dtP = scale_rate(dt * Pij, scales, j)
+                    M[i, j] = -dtP
+                    Bjj = convert(eltype(M), Bjj + dtP)
+                else
+                    M[i, j] = zeroM
+                end
             end
         end
+        M[j, j] = add_denominator(σ[j], Bjj)
     end
-
-    add_denominators!(M, σ)
 
     set_unit_columns!(M, σ)
 
@@ -102,9 +106,11 @@ end
 end
 
 # in-place optimized version for Tridiagonal matrices
-@muladd function build_mprk_matrix!(M::Tridiagonal, P::Tridiagonal, σ, dt, d = nothing)
-    # M[i,i] = σ[i] + dt * (d[i] + sum_j≠i P[j,i])
-    # M[i,j] = -dt * P[i,j]
+@muladd function build_mprk_matrix!(M::Tridiagonal, P::Tridiagonal, σ, dt, d = nothing,
+                                    scales = nothing)
+    # M[i,i] = σ[i] + dt * (d[i] + sum_j≠i P[j,i]) * r[i]
+    # M[i,j] = -dt * P[i,j] * r[j]
+    # with the column scales r = scales (r = 1 for scales === nothing)
     Base.require_one_based_indexing(M.dl, M.d, M.du,
                                     P.dl, P.d, P.du, σ)
     @assert length(M.dl) + 1 == length(M.d) == length(M.du) + 1 ==
@@ -113,23 +119,24 @@ end
         Base.require_one_based_indexing(d)
         @assert length(σ) == length(d)
     end
+    check_scales(scales, length(σ))
 
     if isnothing(d)
         fill!(M.d, zero(eltype(M.d)))
     else
         for i in eachindex(M.d, d)
-            M.d[i] = dt * d[i]
+            M.d[i] = scale_rate(dt * d[i], scales, i)
         end
     end
 
     for i in eachindex(M.dl, P.dl)
-        dtP = dt * P.dl[i]
+        dtP = scale_rate(dt * P.dl[i], scales, i)
         M.dl[i] = -dtP
         M.d[i] += dtP
     end
 
     for i in eachindex(M.du, P.du)
-        dtP = dt * P.du[i]
+        dtP = scale_rate(dt * P.du[i], scales, i + 1)
         M.du[i] = -dtP
         M.d[i + 1] += dtP
     end
@@ -144,9 +151,10 @@ end
 # in-place optimized version for sparse matrices in compressed sparse column format;
 # other sparse matrices use the generic version above
 @muladd function build_mprk_matrix!(M::AbstractSparseMatrixCSC, P::AbstractSparseMatrixCSC,
-                                    σ, dt, d = nothing)
-    # M[i,i] = σ[i] + dt * (d[i] + sum_j≠i P[j,i])
-    # M[i,j] = -dt * P[i,j]
+                                    σ, dt, d = nothing, scales = nothing)
+    # M[i,i] = σ[i] + dt * (d[i] + sum_j≠i P[j,i]) * r[i]
+    # M[i,j] = -dt * P[i,j] * r[j]
+    # with the column scales r = scales (r = 1 for scales === nothing)
     # M must store all diagonal entries. P need not store them unless M === P,
     # as in the in-place Patankar steps.
     Base.require_one_based_indexing(M, P, σ)
@@ -155,6 +163,7 @@ end
         Base.require_one_based_indexing(d)
         @assert length(σ) == length(d)
     end
+    check_scales(scales, length(σ))
 
     if M === P
         # M overwrites P in place. Column j of M depends only on column j of P,
@@ -169,14 +178,14 @@ end
                     idx_diag = idx
                 else
                     val += vals[idx]
-                    vals[idx] = -dt * vals[idx]
+                    vals[idx] = -scale_rate(dt * vals[idx], scales, j)
                 end
             end
             idx_diag == 0 && throw_missing_entry(j, j)
             if isnothing(d)
-                vals[idx_diag] = add_denominator(σ[j], dt, val)
+                vals[idx_diag] = add_denominator(σ[j], dt, val, scales, j)
             else
-                vals[idx_diag] = add_denominator(σ[j], dt, d[j] + val)
+                vals[idx_diag] = add_denominator(σ[j], dt, d[j] + val, scales, j)
             end
             isinf(σ[j]) && set_unit_column!(M, j, σ[j])
         end
@@ -210,9 +219,9 @@ end
 
             # Finally, we set the diagonal entry of M
             if isnothing(d)
-                M_vals[idx_M] = add_denominator(σ[i], dt, val)
+                M_vals[idx_M] = add_denominator(σ[i], dt, val, scales, i)
             else
-                M_vals[idx_M] = add_denominator(σ[i], dt, d[i] + val)
+                M_vals[idx_M] = add_denominator(σ[i], dt, d[i] + val, scales, i)
             end
         end
     end
@@ -242,7 +251,7 @@ end
                 elseif i_P == i
                     # P has a nonzero entry at this position
                     if i != j
-                        M_vals[idx_M] = -dt * P_vals[idx_P]
+                        M_vals[idx_M] = -scale_rate(dt * P_vals[idx_P], scales, j)
                     end
                     iter_P = iterate(nzrange(P, j), last(iter_P))
                 else
@@ -296,6 +305,11 @@ end
 @muladd @inline function add_denominator(σj, dt, b)
     Mjj = σj + dt * b
     return ifelse(isinf(σj) & !isfinite(dt * b), Mjj - Mjj, Mjj)
+end
+
+@inline add_denominator(σj, dt, b, ::Nothing, j) = add_denominator(σj, dt, b)
+@inline function add_denominator(σj, dt, b, scales, j)
+    return add_denominator(σj, scale_rate(dt * b, scales, j))
 end
 
 # Add the denominators σ to the diagonal entries B[j, j] stored in M with
