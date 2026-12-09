@@ -195,7 +195,7 @@ plot(wp, labels; title = "Stratospheric reaction benchmark", legend = :outerrigh
      ylims = (10^-4, 10^1), yticks = 10.0 .^ (-4:1:1), minorticks = 10)
 ```
 
-All `MPDeC` behave quite similar and no performance benefit of higher-order `MPDeC` methods is observable. 
+All `MPDeC` behave quite similarly and no performance benefit of higher-order `MPDeC` methods is observable. 
 For comparisons with other second- and third-order schemes from [OrdinaryDiffEq.jl](https://docs.sciml.ai/OrdinaryDiffEq/stable/) we choose the second-order scheme `MPRKO22(1.0, 0.75, small_constant = 1e-6)` and the third-order scheme `MPRK43I(0.5, 0.75, small_constant = 1e-6)`.
 To guarantee positive solutions of the [OrdinaryDiffEq.jl](https://docs.sciml.ai/OrdinaryDiffEq/stable/) methods, we select the solver option `isoutofdomain = isnegative`.
 
@@ -301,7 +301,7 @@ plot(wp, labels; title = "Stratospheric reaction benchmark", legend = :outerrigh
      ylims = (10^-5, 10^1), yticks = 10.0 .^ (-5:1:1), minorticks = 10)
 ```
 
-Apart from `SSPMPRK22(0.5, 1.0)` and `MPRK104` all schemes perform quite similar.
+Apart from `SSPMPRK22(0.5, 1.0)` and `MPRK104` all schemes perform quite similarly.
 The errors of `MPRK104` do not decrease for the step sizes considered here.
 For example, with the step size `dts[9]`, the `MPRK104` approximation of O₃ at the final time is about 50 times too small.
 We choose `MPRKO22(1.0, 0.75)`, `MPRK43II(0.5)` and `MPDeC(10)` for comparisons with other schemes.

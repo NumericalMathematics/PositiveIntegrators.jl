@@ -300,7 +300,7 @@ plot(wp, labels; title = "NPZD benchmark", legend = :outerright,
      ylims = (1*10^-6, 10^1), yticks = 10.0 .^ (-6:1:1), minorticks = 10)
 ```
 
-Apart from `MPE()` the schemes behave very similar.
+Apart from `MPE()` the schemes behave very similarly.
 Only for the smallest time step sizes does the fourth-order scheme `MPRK104` yield slightly smaller errors than the third-order schemes for the same computing time.
 We choose `MPRK22(1.0)` and `MPRK43I(1.0, 0.5)` for comparisons with other schemes from [OrdinaryDiffEq.jl](https://docs.sciml.ai/OrdinaryDiffEq/stable/).
 First, we compare these methods with other second- and third-order schemes.

@@ -956,7 +956,7 @@ This method supports adaptive time stepping, using the Patankar-weight denominat
 
 The scheme was introduced by Izgin, Ketcheson, and Meister for conservative
 production-destruction systems. For nonconservative production–destruction systems
-we use the straight forward extension analogous to [`MPE`](@ref).
+we use the straightforward extension analogous to [`MPE`](@ref).
 
 This modified Patankar-Runge-Kutta method requires the special structure of a
 [`PDSProblem`](@ref) or a [`ConservativePDSProblem`](@ref).

@@ -127,7 +127,7 @@ plot(wp, labels; title = "Robertson benchmark", legend = :outerright,
      ylims = (10^-5, 10^0), yticks = 10.0 .^ (-5:1:0), minorticks = 10)
 ```
 
-We see that the second- and third-order schemes perform very similar, except for `MPRK22(0.5)`.
+We see that the second- and third-order schemes perform very similarly, except for `MPRK22(0.5)`.
 This superior performance of `MPRK22(0.5)` cannot be seen in other benchmarks; it is, therefore, an exception here.
 We also see a benefit in using higher-order `MPDeC` methods.
 In contrast, the fourth-order scheme `MPRK104` is less efficient than the third-order schemes.
@@ -182,7 +182,7 @@ plot(wp, [labels1; labels2]; title = "Robertson benchmark", legend = :topright,
      ylims = (10^-6, 10^1), yticks = 10.0 .^ (-6:1:0), minorticks = 10)
 ```
 
-We see that `MPRK22(1.0)` and `MPRK43I(0.5, 0.75)` perform similar to `Ros3()` or `Rosenbrock23()` and are a good choice as long as low accuracy is acceptable. For high accuracy we should employ a scheme like `KenCarp3()`. As for `MPRK22(0.5)` the  superior performance of `Rodas3()` seems to be an exception here.
+We see that `MPRK22(1.0)` and `MPRK43I(0.5, 0.75)` perform similarly to `Ros3()` or `Rosenbrock23()` and are a good choice as long as low accuracy is acceptable. For high accuracy we should employ a scheme like `KenCarp3()`. As for `MPRK22(0.5)` the  superior performance of `Rodas3()` seems to be an exception here.
 
 In addition,  we compare the selected MPRK schemes to some [recommended solvers](https://docs.sciml.ai/DiffEqDocs/dev/solvers/ode_solve/) of higher order from [OrdinaryDiffEq.jl](https://docs.sciml.ai/OrdinaryDiffEq/stable/). Again, to guarantee positive solutions we select the solver option `isoutofdomain = isnegative`.
 
