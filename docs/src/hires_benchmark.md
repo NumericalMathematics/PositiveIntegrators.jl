@@ -142,9 +142,11 @@ We start with a comparison of different adaptive MPRK schemes.
 ```@example HIRES
 # choose methods to compare
 algs = [MPRK22(0.5); MPRK22(2.0 / 3.0); MPRK22(1.0); SSPMPRK22(0.5, 1.0);
-        MPRK43I(1.0, 0.5); MPRK43I(0.5, 0.75); MPRK43II(0.5); MPRK43II(2.0 / 3.0)]
+        MPRK43I(1.0, 0.5); MPRK43I(0.5, 0.75); MPRK43II(0.5); MPRK43II(2.0 / 3.0);
+        MPRK104()]
 labels = ["MPRK22(0.5)"; "MPRK22(2/3)"; "MPRK22(1.0)"; "SSPMPRK22(0.5,1.0)";
-          "MPRK43I(1.0,0.5)"; "MPRK43I(0.5,0.75)"; "MPRK43II(0.5)"; "MPRK43II(2.0/3.0)"]
+          "MPRK43I(1.0,0.5)"; "MPRK43I(0.5,0.75)"; "MPRK43II(0.5)"; "MPRK43II(2.0/3.0)";
+          "MPRK104"]
 
 # compute work-precision data
 wp = work_precision_adaptive(prob, algs, labels, abstols, reltols, alg_ref;
@@ -152,12 +154,13 @@ wp = work_precision_adaptive(prob, algs, labels, abstols, reltols, alg_ref;
 
 # plot work-precision diagram
 plot(wp, labels; title = "HIRES benchmark", legend = :outerright,
-     color = permutedims([repeat([1], 3)..., 2, repeat([3], 2)..., repeat([4], 2)...]),
+     color = permutedims([repeat([1], 3)..., 2, repeat([3], 2)..., repeat([4], 2)..., :black]),
      xlims = (10^-4, 10^2), xticks = 10.0 .^ (-4:1:2),
      ylims = (10^-5, 10^0), yticks = 10.0 .^ (-5:1:0), minorticks = 10)
 ```
 
 The third-order schemes are more efficient than the second-order schemes, and `MPRK43I(1.0, 0.5)` performs best.
+For a given tolerance, the fourth-order scheme `MPRK104` yields slightly smaller errors than `MPRK43I(1.0, 0.5)`, but it requires more computing time and is therefore slightly less efficient.
 Next, we compare the `MPDeC` methods to `MPRK43I(1.0, 0.5)`.
 
 ```@example HIRES

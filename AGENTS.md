@@ -77,8 +77,8 @@ never stage them, so do not use `git add -A` or `git add .`.
   matrices, and `build_mprk_matrix!` and `scale_columns!` for dense,
   `Tridiagonal`, and sparse matrices, so a fix in one method usually needs to
   be applied to the others.
-- `src/mprk.jl` contains the schemes `MPE`, `MPRK22`, `MPRK43I`, and
-  `MPRK43II`.
+- `src/mprk.jl` contains the schemes `MPE`, `MPRK22`, `MPRK43I`, `MPRK43II`, and
+  `MPRK104`.
 - Each scheme follows the OrdinaryDiffEqCore.jl pattern: an algorithm type, a
   constant cache for out-of-place and a mutable cache for in-place problems
   (`alg_cache`), `initialize!`, and `perform_step!`. `src/interpolation.jl`
