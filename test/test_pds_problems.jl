@@ -1,4 +1,4 @@
-@testitem "ODE RHS" setup=[Imports, TestHelpers] begin
+@testitem "ODE RHS" setup=[Imports, TestHelpers] tags=[:misc] begin
     let counter_p = Ref(1), counter_d = Ref(1), counter_rhs = Ref(1)
         # out-of-place
         prod1 = (u, p, t) -> begin
@@ -104,7 +104,7 @@
     end
 end
 
-@testitem "ConservativePDSFunction" setup=[Imports, TestHelpers] begin
+@testitem "ConservativePDSFunction" setup=[Imports, TestHelpers] tags=[:misc] begin
     prod_1! = (P, u, p, t) -> begin
         fill!(P, zero(eltype(P)))
         for i in 1:(length(u) - 1)
@@ -157,7 +157,7 @@ end
     end
 end
 
-@testitem "PDSProblem: linear model problem" setup=[Imports, TestHelpers] begin
+@testitem "PDSProblem: linear model problem" setup=[Imports, TestHelpers] tags=[:misc] begin
     # This is an example of a conservative PDS
     #
     # ODE system: u₁' = -5 u₁ + 1 u₂, u₂' = 5 u₁ - 1 u₂
@@ -229,13 +229,13 @@ end
     @test 0.9 < alloc1 / alloc2 < 1.1
 end
 
-@testitem "PDSProblem error handling" setup=[Imports, TestHelpers] begin
+@testitem "PDSProblem error handling" setup=[Imports, TestHelpers] tags=[:misc] begin
     P(u, p, t) = 0.0
     D(du, u, p, t) = 0.0
     @test_throws "in-place and out-of-place" PDSProblem(P, D, 0.0, (0.0, 1.0))
 end
 
-@testitem "remake" setup=[Imports, TestHelpers] begin
+@testitem "remake" setup=[Imports, TestHelpers] tags=[:misc] begin
     P_op(u, p, t) = [0.0 u[2]; p*u[1] 0.0]
     D_op(u, p, t) = zero(u)
     function P_ip!(P, u, p, t)
@@ -405,7 +405,7 @@ end
 @testitem "Check that the structure of the linear invariant field is well implemented" setup=[
     Imports,
     TestHelpers
-] begin
+] tags=[:misc] begin
     u0 = [0.9, 0.1]
     tspan = (0.0, 2.0)
     AT = @SMatrix[1 1]
@@ -424,7 +424,7 @@ end
 @testitem "Check that the predefined linear invariant matrices fit in predefined problems" setup=[
     Imports,
     TestHelpers
-] begin
+] tags=[:misc] begin
     # non-stiff conservative problems (out-of-place)
     probs = (prob_pds_linmod, prob_pds_nonlinmod, prob_pds_brusselator,
              prob_pds_sir, prob_pds_npzd)

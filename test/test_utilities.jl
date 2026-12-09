@@ -1,4 +1,4 @@
-@testitem "Utilities: plot recipes" setup=[Imports, TestHelpers] begin
+@testitem "Utilities: plot recipes" setup=[Imports, TestHelpers] tags=[:misc] begin
     using Plots
 
     # plot ode solution
@@ -15,7 +15,7 @@
     @test_nowarn plot(wp, labels; minorticks = 10)
 end
 
-@testitem "Utilities: is(non)negative" setup=[Imports, TestHelpers] begin
+@testitem "Utilities: is(non)negative" setup=[Imports, TestHelpers] tags=[:misc] begin
     sol_Euler = solve(prob_pds_linmod, Euler(), dt = 0.25)
     @test isnegative(sol_Euler)
     @test isnegative(sol_Euler.u)
@@ -31,7 +31,7 @@ end
     @test isnegative(last(sol_bruss.u))
 end
 
-@testitem "Utilities: error functions" setup=[Imports, TestHelpers] begin
+@testitem "Utilities: error functions" setup=[Imports, TestHelpers] tags=[:misc] begin
     v = [[1.0; 2.0; 3.0], [4.0; 5.0; 6.0]]
     w = [[8.0; 10.0; 12.0], [2.0; 4.0; 6.0]]
 
@@ -44,7 +44,7 @@ end
 # Here we run a single scheme multiple times and check
 # that the errors are identical and that the computing times
 # differ only slightly.
-@testitem "work-precision fixed" setup=[Imports, TestHelpers] begin
+@testitem "work-precision fixed" setup=[Imports, TestHelpers] tags=[:misc] begin
     prob = prob_pds_nonlinmod
     alg = MPRK22(1.0)
     algs = [alg; alg; alg; alg; alg]
@@ -83,7 +83,7 @@ end
 # Here we run a single scheme multiple times and check
 # that the errors are identical and that the computing times
 # differ only slightly.
-@testitem "work-precision adaptive" setup=[Imports, TestHelpers] begin
+@testitem "work-precision adaptive" setup=[Imports, TestHelpers] tags=[:misc] begin
     @testset "adaptive_ref = false" begin
         prob = prob_pds_nonlinmod
         alg = MPRK22(1.0)

@@ -19,7 +19,7 @@ concurrency:
 jobs:
   test:
     runs-on: ${{ matrix.os }}
-    name: ${{ matrix.os }} - Julia ${{ matrix.version }} - ${{ github.event_name }}
+    name: ${{ matrix.test_group }} - ${{ matrix.os }} - Julia ${{ matrix.version }} - ${{ github.event_name }}
     strategy:
       fail-fast: false
       matrix:
@@ -28,10 +28,20 @@ jobs:
           - '1.10' # current lts
         os:
           - ubuntu-latest
-        include:
-          - version: '1.10' # current lts
+          - macOS-latest
+          - windows-latest
+        # Groups of test items (selected by their tags, see `test/runtests.jl`). Each
+        # group runs in a separate job, which limits the memory usage of each test
+        # process; some macOS runners have only 7 GB of memory.
+        test_group:
+          - misc
+          - solvers_part1
+          - solvers_part2
+          - solvers_part3
+        exclude:
+          - version: '1.13'
             os: macOS-latest
-          - version: '1.10' # current lts
+          - version: '1.13'
             os: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -40,6 +50,10 @@ jobs:
           version: ${{ matrix.version }}
       - uses: julia-actions/cache@v3
         with:
+          # All test groups use the same packages, so they share one cache per OS and
+          # Julia version instead of one cache per job.
+          cache-name: julia-cache;workflow=${{ github.workflow }};job=${{ github.job }};version=${{ matrix.version }}
+          include-matrix: false
           # Do not save cache files when the job failed. We have observed several
           # failing CI jobs likely due to corrupted caches. In this case, we must
           # not save the corrupted files to the cache, which would lead to the same
@@ -51,6 +65,7 @@ jobs:
       - uses: julia-actions/julia-runtest@v1
         env:
           GKSwstype: "100" # for Plots/GR
+          POSITIVEINTEGRATORS_TEST: ${{ matrix.test_group }}
       - uses: julia-actions/julia-processcoverage@v1
       - uses: codecov/codecov-action@v7
         with:
@@ -66,7 +81,7 @@ jobs:
       # - uses: coverallsapp/github-action@master
       #   with:
       #     github-token: ${{ secrets.GITHUB_TOKEN }}
-      #     flag-name: run-${{ matrix.os }}-${{ matrix.version }}-${{ github.run_id }}
+      #     flag-name: run-${{ matrix.test_group }}-${{ matrix.os }}-${{ matrix.version }}-${{ github.run_id }}
       #     parallel: true
       #     path-to-lcov: ./lcov.info
       # Instead, we use a more tedious approach:
@@ -75,11 +90,11 @@ jobs:
       # - Upload only the merged coverage report to Coveralls
       - shell: bash
         run: |
-          cp ./lcov.info ./lcov-${{ matrix.os }}-${{ matrix.version }}-${{ github.run_id }}.info
+          cp ./lcov.info ./lcov-${{ matrix.test_group }}-${{ matrix.os }}-${{ matrix.version }}-${{ github.run_id }}.info
       - uses: actions/upload-artifact@v7
         with:
-          name: lcov-${{ matrix.os }}-${{ matrix.version }}-${{ github.run_id }}
-          path: ./lcov-${{ matrix.os }}-${{ matrix.version }}-${{ github.run_id }}.info
+          name: lcov-${{ matrix.test_group }}-${{ matrix.os }}-${{ matrix.version }}-${{ github.run_id }}
+          path: ./lcov-${{ matrix.test_group }}-${{ matrix.os }}-${{ matrix.version }}-${{ github.run_id }}.info
 
   finish:
     needs: test
