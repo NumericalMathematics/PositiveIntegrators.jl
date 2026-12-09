@@ -28,7 +28,7 @@ plot!(sol, ylims = (-2.5, 12.5), denseplot = false,  markers = :circle, linewidt
 The plot shows the numerical solution obtained with `ROS2` compared to a reference solution (dashed lines).
 We see that the `ROS2` method produces negative approximations, which can occur because Rosenbrock methods are not positivity-preserving. For the NPZD problem, however, this is fatal and leads to a completely unacceptable numerical solution. It is therefore particularly important to use techniques that guarantee positivity of the numerical approximations for this problem. We achieve this below with the [`SanduProjection`](@ref).
 
-To apply the [`SanduProjection`](@ref) we need to choose an [optimization solver](https://jump.dev/JuMP.jl/stable/installation/#Supported-solvers) which is supported by [JuMP.jl](https://jump.dev/JuMP.jl/stable/) and can handle quadratic optimization problems (QP). In this tutorial we select [Clarabel.jl](https://clarabel.org/stable/) as optimization solver.
+The [`SanduProjection`](@ref) solves a quadratic optimization problem (QP) with [Clarabel.jl](https://clarabel.org/stable/), so we need to load Clarabel.jl.
 
 In addition, we need to specify the linear invariants of the problem. 
 The only linear invariant of the NPZD problem is ``N(t)+P(t)+Z(t)+D(t)=N(0)+P(0)+Z(0)+D(0)=15`` for all times ``t≥0``.
@@ -41,11 +41,11 @@ with ``\mathbf{A}^T = [1.0,\  1.0,\  1.0,\  1.0]`` and ``\mathbf{b} = [15]``.
 The projection method [`SanduProjection`](@ref) is implemented as a callback and hence, must be passed as an argument to the keyword `callback`. In addition, we must also use `save_everystep = false`.
 
 ```@example Sandu_NPZD
-using JuMP, Clarabel
+using Clarabel
 
 AT = [1.0 1.0 1.0 1.0]
 b = [15.0]
-proj = SanduProjection(Model(Clarabel.Optimizer), AT, b)
+proj = SanduProjection(AT, b)
 
 sol_proj = solve(prob, ROS2(); abstol = 5e-2, reltol = 1e-1,
                  save_everystep = false, callback = proj);
@@ -74,7 +74,7 @@ versioninfo()
 println()
 
 using Pkg
-Pkg.status(["PositiveIntegrators", "JuMP", "Clarabel", "OrdinaryDiffEqRosenbrock", "Plots"],
+Pkg.status(["PositiveIntegrators", "Clarabel", "OrdinaryDiffEqRosenbrock", "Plots"],
            mode=PKGMODE_MANIFEST)
 nothing # hide
 ```

@@ -19,8 +19,7 @@
     using OrdinaryDiffEqVerner: Vern7, Vern9
     import SciMLBase
 
-    using Clarabel
-    using JuMP
+    using Clarabel: Clarabel
 
     # load RecursiveFactorization to get RFLUFactorization
     using RecursiveFactorization: RecursiveFactorization

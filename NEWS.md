@@ -48,6 +48,14 @@ for human readability.
   results agree with the previous version up to rounding errors. If a system
   matrix has non-finite entries, the step is rejected without calling the linear
   solver; `sol.stats.nsolve` counts only the calls of the linear solver.
+- `SanduProjection` solves its quadratic programs directly with Clarabel.jl
+  instead of JuMP.jl, which makes a projection about 3 times faster. The
+  extension is loaded with Clarabel.jl (`using Clarabel`); JuMP.jl is no longer
+  needed. The new form is `SanduProjection(AT, b, eps = nothing; ...)`. The
+  previous form `SanduProjection(model, AT, b, ...)` with a JuMP.jl model is
+  deprecated; the model is ignored.
+- `SanduProjection` overwrites the state of in-place problems instead of
+  replacing the state array of the integrator.
 
 ### Added
 

@@ -10,7 +10,7 @@ if (get(ENV, "CI", nothing) != "true") &&
 end
 
 using PositiveIntegrators
-using JuMP # load JuMPExt
+using Clarabel: Clarabel # load ClarabelExt
 
 # Define module-wide setups such that the respective modules are available in doctests
 DocMeta.setdocmeta!(PositiveIntegrators,
@@ -70,7 +70,10 @@ EditURL = "https://github.com/NumericalMathematics/PositiveIntegrators.jl/blob/m
 end
 
 # Make documentation
-makedocs(modules = [PositiveIntegrators, Base.get_extension(PositiveIntegrators, :JuMPExt)],
+makedocs(modules = [
+             PositiveIntegrators,
+             Base.get_extension(PositiveIntegrators, :ClarabelExt)
+         ],
          sitename = "PositiveIntegrators.jl",
          format = Documenter.HTML(prettyurls = get(ENV, "CI", nothing) == "true",
                                   canonical = "https://NumericalMathematics.github.io/PositiveIntegrators.jl/stable"),

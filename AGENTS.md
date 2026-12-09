@@ -25,8 +25,8 @@ never stage them, so do not use `git add -A` or `git add .`.
 
 ## Repository layout
 
-- `ext/JuMPExt.jl`: package extension implementing `SanduProjection` (loaded
-  with JuMP.jl).
+- `ext/ClarabelExt.jl`: package extension implementing `SanduProjection` (loaded
+  with Clarabel.jl).
 - `test/`: the test suite as `@testitem`s
   ([TestItems.jl](https://github.com/julia-testitems/TestItems.jl)), grouped
   by topic in `test/test_*.jl`. `test/runtests.jl` only calls
