@@ -27,8 +27,9 @@ never stage them, so do not use `git add -A` or `git add .`.
 
 - `test/`: the test suite as `@testitem`s
   ([TestItems.jl](https://github.com/julia-testitems/TestItems.jl)), grouped
-  by topic in `test/test_*.jl`. `test/runtests.jl` only calls
-  `@run_package_tests` of TestItemRunner.jl. `test/test_setup.jl` contains the
+  by topic in `test/test_*.jl`. `test/runtests.jl` calls
+  `@run_package_tests` of TestItemRunner.jl and selects a group of test items
+  by its tag (see [Running tests](#running-tests)). `test/test_setup.jl` contains the
   setups shared by the test items: the snippet `Imports` (packages used by the
   tests) and the module `TestHelpers` (helper functions and shared test
   problems). `JuliaTestItems.toml` restricts the search for test items to
@@ -75,11 +76,11 @@ never stage them, so do not use `git add -A` or `git add .`.
   matrices, and `build_mprk_matrix!` and `scale_columns!` for dense,
   `Tridiagonal`, and sparse matrices, so a fix in one method usually needs to
   be applied to the others.
-- `src/mprk.jl` contains the schemes `MPE`, `MPRK22`, `MPRK43I`, and
-  `MPRK43II`.
+- `src/mprk.jl` contains the schemes `MPE`, `MPRK22`, `MPRK43I`, `MPRK43II`, and
+  `MPRK104`.
 - `src/sandu_projection.jl`: the callback `SanduProjection`. Its quadratic
   programs are solved by a semismooth Newton method for the dual problem, whose
-  unknowns are the multipliers of the linear invariants.
+  unknowns are the multipliers of the linear invariants.  
 - Each scheme follows the OrdinaryDiffEqCore.jl pattern: an algorithm type, a
   constant cache for out-of-place and a mutable cache for in-place problems
   (`alg_cache`), `initialize!`, and `perform_step!`. `src/interpolation.jl`
@@ -168,7 +169,11 @@ For [julia-mcp](https://github.com/aplavin/julia-mcp) (tools `julia_eval`,
 The complete test suite (all test items in `test/`, more than 120 000 tests)
 takes about 25 minutes of CPU time locally and about one hour in CI (with
 coverage). CI runs on Linux, macOS, and Windows plus a `Downgrade` job with the
-lowest compatible versions of all dependencies.
+lowest compatible versions of all dependencies. CI splits the test suite into
+groups of test items, each run in a separate job: every test item has exactly
+one of the tags listed in `TEST_GROUPS` in `test/runtests.jl`, and the
+environment variable `POSITIVEINTEGRATORS_TEST` selects a group (default:
+`all`).
 **Do not run the complete test suite while developing**; run the relevant test
 items instead, and run the complete suite at most once at the end, and only if
 the user agrees.
@@ -204,8 +209,10 @@ run_testitems("Float32 input data", "HIRES reference solution")'
   original behavior, e.g., by temporarily reverting only your own change.
 - Add tests to the matching test item in `test/test_*.jl` (search for
   neighboring tests of the same feature) and keep each new test item fast. Give
-  a new test item a unique name and `setup=[Imports, TestHelpers]` as the
-  existing ones. Add packages to the snippet `Imports` and helpers or problems
+  a new test item a unique name, `setup=[Imports, TestHelpers]`, and the group
+  tag of its neighbors (e.g., `tags=[:solvers_part1]`); `test/runtests.jl`
+  throws an error before any test runs if a test item does not have exactly
+  one group tag. Add packages to the snippet `Imports` and helpers or problems
   used by several test items to the module `TestHelpers` in
   `test/test_setup.jl`, and export them there.
 - The body of a test item is evaluated at the top level of a new module, not in

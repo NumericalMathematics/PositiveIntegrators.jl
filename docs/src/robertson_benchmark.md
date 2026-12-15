@@ -110,10 +110,10 @@ We start with a comparison of different adaptive MPRK schemes.
 ```@example ROBER
 # choose methods to compare
 algs = [MPRK22(0.5); MPRK22(2.0 / 3.0); MPRK22(1.0); MPRK43I(1.0, 0.5); MPRK43I(0.5, 0.75);
-        MPRK43II(0.5); MPRK43II(2.0 / 3.0);
+        MPRK43II(0.5); MPRK43II(2.0 / 3.0); MPRK104();
         MPDeC(2); MPDeC(3); MPDeC(4); MPDeC(5); MPDeC(6); MPDeC(7); MPDeC(8); MPDeC(9); MPDeC(10)]
 labels = ["MPRK22(0.5)"; "MPRK22(2/3)"; "MPRK22(1.0)"; "MPRK43I(1.0,0.5)"; "MPRK43I(0.5,0.75)";
-         "MPRK43II(0.5)"; "MPRK43II(2.0/3.0)";
+         "MPRK43II(0.5)"; "MPRK43II(2.0/3.0)"; "MPRK104";
          "MPDeC(2)"; "MPDeC(3)"; "MPDeC(4)"; "MPDeC(5)"; "MPDeC(6)"; "MPDeC(7)"; "MPDeC(8)"; "MPDeC(9)"; "MPDeC(10)"]
 
 # compute work-precision data
@@ -122,14 +122,16 @@ wp = work_precision_adaptive(prob, algs, labels, abstols, reltols, alg_ref;
 
 # plot work-precision diagram
 plot(wp, labels; title = "Robertson benchmark", legend = :outerright,
-     color = permutedims([repeat([1], 3)..., repeat([3], 2)..., repeat([4], 2)..., repeat([5], 9)...]),
+     color = permutedims([repeat([1], 3)..., repeat([3], 2)..., repeat([4], 2)..., :black, repeat([5], 9)...]),
      xlims = (10^-10, 10^0), xticks = 10.0 .^ (-10:1:0),
      ylims = (10^-5, 10^0), yticks = 10.0 .^ (-5:1:0), minorticks = 10)
 ```
 
-We see that the second- and third-order schemes perform very similar, except for `MPRK22(0.5)`.
+We see that the second- and third-order schemes perform very similarly, except for `MPRK22(0.5)`.
 This superior performance of `MPRK22(0.5)` cannot be seen in other benchmarks; it is, therefore, an exception here.
 We also see a benefit in using higher-order `MPDeC` methods.
+In contrast, the fourth-order scheme `MPRK104` is less efficient than the third-order schemes.
+For the three loosest tolerances, its approximations of ``u_1`` and ``u_2`` at the final time are many orders of magnitude too small, so that the relative error is about one.
 
 The scheme `SSPMPRK22(0.5, 1.0)` has not been considered above, since it generates oscillatory solutions that lead to large errors.
 
@@ -180,7 +182,7 @@ plot(wp, [labels1; labels2]; title = "Robertson benchmark", legend = :topright,
      ylims = (10^-6, 10^1), yticks = 10.0 .^ (-6:1:0), minorticks = 10)
 ```
 
-We see that `MPRK22(1.0)` and `MPRK43I(0.5, 0.75)` perform similar to `Ros3()` or `Rosenbrock23()` and are a good choice as long as low accuracy is acceptable. For high accuracy we should employ a scheme like `KenCarp3()`. As for `MPRK22(0.5)` the  superior performance of `Rodas3()` seems to be an exception here.
+We see that `MPRK22(1.0)` and `MPRK43I(0.5, 0.75)` perform similarly to `Ros3()` or `Rosenbrock23()` and are a good choice as long as low accuracy is acceptable. For high accuracy we should employ a scheme like `KenCarp3()`. As for `MPRK22(0.5)` the  superior performance of `Rodas3()` seems to be an exception here.
 
 In addition,  we compare the selected MPRK schemes to some [recommended solvers](https://docs.sciml.ai/DiffEqDocs/dev/solvers/ode_solve/) of higher order from [OrdinaryDiffEq.jl](https://docs.sciml.ai/OrdinaryDiffEq/stable/). Again, to guarantee positive solutions we select the solver option `isoutofdomain = isnegative`.
 
@@ -223,7 +225,7 @@ wp = work_precision_adaptive(prob, algs, labels, abstols, reltols, alg_ref;
 
 # plot work-precision diagram
 plot(wp, labels; title = "Robertson benchmark", legend = :outerright,
-     color = permutedims([repeat([1], 3)..., repeat([3], 2)..., repeat([4], 2)..., repeat([5],9)...]),
+     color = permutedims([repeat([1], 3)..., repeat([3], 2)..., repeat([4], 2)..., :black, repeat([5], 9)...]),
      xlims = (10^-4, 5*10^1), xticks = 10.0 .^ (-5:1:2),
      ylims = (10^-5, 10^0), yticks = 10.0 .^ (-5:1:0), minorticks = 10)
 ```

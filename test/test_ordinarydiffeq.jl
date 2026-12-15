@@ -3,7 +3,7 @@
 # We also check that solvers from OrdinaryDiffEq can solve PDSProblems and
 # ConservativePDSProblems.
 
-@testitem "OrdinaryDiffEq compatibility: linear model" setup=[Imports, TestHelpers] begin
+@testitem "OrdinaryDiffEq compatibility: linear model" setup=[Imports, TestHelpers] tags=[:misc] begin
     # Linear model (conservative)
     u0 = [0.9, 0.1]
     tspan = (0.0, 2.0)
@@ -76,7 +76,7 @@
     @test 0.9 < alloc1 / alloc5 < 1.1
 end
 
-@testitem "OrdinaryDiffEq compatibility: Lotka-Volterra" setup=[Imports, TestHelpers] begin
+@testitem "OrdinaryDiffEq compatibility: Lotka-Volterra" setup=[Imports, TestHelpers] tags=[:misc] begin
     # Lotka-Volterra (nonconservative)
     u0 = [0.9, 0.1]
     tspan = (0.0, 20.0)
@@ -134,7 +134,7 @@ end
     @test 0.9 < alloc1 / alloc3 < 1.1
 end
 
-@testitem "OrdinaryDiffEq compatibility: linear advection" setup=[Imports, TestHelpers] begin
+@testitem "OrdinaryDiffEq compatibility: linear advection" setup=[Imports, TestHelpers] tags=[:misc] begin
     N = 1000 # number of nodes
     u0 = sin.(π * LinRange(0.0, 1.0, N + 1))[2:end] # initial values
     tspan = (0.0, 1.0)
@@ -210,7 +210,7 @@ end
 # at (u, p, t) also in cases where u and t carry units.
 # This is required when solvers from OrdinaryDiffEq are used to solve a PDS
 # and std_rhs is not specified.
-@testitem "(Conservative)PDSFunction and units" setup=[Imports, TestHelpers] begin
+@testitem "(Conservative)PDSFunction and units" setup=[Imports, TestHelpers] tags=[:misc] begin
     @testset "(Conservative)PDSFunction and units (out-of-place)" begin
         u0 = [0.9u"N", 0.1u"N"]
         u0_static = @SVector [0.9u"N", 0.1u"N"]
@@ -304,7 +304,7 @@ end
 @testitem "Compatibility of OrdinaryDiffEq solvers with (Conservative)PDSProblems and units" setup=[
     Imports,
     TestHelpers
-] begin
+] tags=[:misc] begin
     @testset "out-of-place" begin
         u0 = [0.9u"N", 0.1u"N"]
         u0_static = @SVector [0.9u"N", 0.1u"N"]
@@ -457,7 +457,7 @@ end
 @testitem "Check that production-destruction form and standard ODE fit together in predefined problems" setup=[
     Imports,
     TestHelpers
-] begin
+] tags=[:misc] begin
     # non-stiff conservative problems (out-of-place)
     probs = (prob_pds_linmod, prob_pds_nonlinmod, prob_pds_brusselator,
              prob_pds_sir, prob_pds_npzd)
@@ -566,7 +566,7 @@ end
     end
 end
 
-@testitem "getproperty and SciML metadata delegation" setup=[Imports, TestHelpers] begin
+@testitem "getproperty and SciML metadata delegation" setup=[Imports, TestHelpers] tags=[:misc] begin
     # Valid dummy PDS matrix functions: P(P, u, p, t) and D(d, u, p, t)
     dummy_P(P, u, p, t) = (P .= 0.0)
     dummy_D(d, u, p, t) = (d .= 0.0)
