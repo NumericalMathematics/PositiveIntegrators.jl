@@ -3344,6 +3344,182 @@ end
     end
 end
 
+@testitem "Restart of MPLM schemes at events and declared discontinuities" setup=[
+    Imports,
+    TestHelpers
+] tags=[:solvers_part3] begin
+    algs = (MPLM22(), MPLM33(), MPLM43(), MPLM54(), MPLM75(), MPLM106())
+    u0 = [0.9, 0.1]
+
+    # An event changes the time, so the history cannot be used afterward, even if the
+    # callback signals that there is no derivative discontinuity.
+    @testset "ContinuousCallback, $alg" for alg in algs
+        for prob in (prob_pds_linmod, prob_pds_linmod_inplace)
+            dt = 0.0625 # reaches the multistep phase of all schemes before the event
+            sols = map((true, false)) do flag
+                affect!(integrator) = SciMLBase.derivative_discontinuity!(integrator, flag)
+                callback = ContinuousCallback((u, t, integrator) -> t - 0.8, affect!;
+                                              save_positions = (false, false))
+                solve(prob, alg; dt, adaptive = false, callback)
+            end
+            @test sols[1].t == sols[2].t
+            @test sols[1].u == sols[2].u
+        end
+    end
+
+    # The rate jumps at t = 0.75, which is a multiple of dt. The integration must agree with
+    # two separate integrations of the smooth parts.
+    @testset "d_discontinuities, $alg" for alg in algs
+        rate(t) = t <= 0.75 ? 1.0 : 3.0
+        P(u, p, t) = [0.0 0.0; rate(t)*u[1] 0.0]
+        function P!(P, u, p, t)
+            fill!(P, zero(eltype(P)))
+            P[2, 1] = rate(t) * u[1]
+            return nothing
+        end
+        dt = 0.0625
+        t_jump = 0.75
+        for prob in (ConservativePDSProblem(P, u0, (0.0, 1.5)),
+                     ConservativePDSProblem(P!, u0, (0.0, 1.5)))
+            sol = solve(prob, alg; dt, adaptive = false, d_discontinuities = [t_jump])
+            sol1 = solve(SciMLBase.remake(prob; tspan = (0.0, t_jump)), alg; dt,
+                         adaptive = false)
+            sol2 = solve(SciMLBase.remake(prob; u0 = sol1.u[end],
+                                          tspan = (nextfloat(t_jump), 1.5)),
+                         alg; dt, adaptive = false)
+            @test sol.u≈vcat(sol1.u, sol2.u[2:end]) rtol=1e-13
+        end
+    end
+end
+
+@testitem "Detection of dt changes in MPLM schemes" setup=[Imports, TestHelpers] tags=[:solvers_part3] begin
+    algs = (MPLM22(), MPLM33(), MPLM43(), MPLM54(), MPLM75(), MPLM106())
+
+    # All schemes are exact for a constant source if the history is equidistant
+    P(u, p, t) = [one(eltype(u)) zero(eltype(u)); zero(eltype(u)) zero(eltype(u))]
+    D(u, p, t) = zero(u)
+    prob = PDSProblem(P, D, [1.0f0, 1.0f0], (0.0f0, 20.0f0))
+    @testset "Small change, $alg, $nsteps" for alg in algs, nsteps in (12, 100)
+        integrator = init(prob, alg; dt = 0.1f0, adaptive = false)
+        for _ in 1:nsteps
+            SciMLBase.step!(integrator)
+        end
+        u, t = integrator.u, integrator.t
+        SciMLBase.set_proposed_dt!(integrator, 0.10003f0)
+        SciMLBase.step!(integrator)
+        @test integrator.cache.step == 2
+        @test integrator.u[1] - u[1]≈integrator.t - t atol=4 * eps(u[1])
+    end
+
+    # A step shortened to hit a `tstop` close to a multiple of dt
+    integrator = init(prob, MPLM22(); dt = 0.1f0, adaptive = false, tstops = [0.49997f0])
+    for _ in 1:5
+        SciMLBase.step!(integrator)
+    end
+    @test integrator.t == 0.49997f0
+    @test integrator.cache.step == 2
+
+    # Rounding errors accumulated in t do not trigger a restart in the last step
+    prob = PDSProblem(P, D, [1.0, 1.0], (0.0, 1000.0))
+    integrator = init(prob, MPLM22(); dt = 0.1, adaptive = false, save_everystep = false)
+    SciMLBase.solve!(integrator)
+    @test integrator.stats.naccept == 10_000
+    @test integrator.cache.step == 10_001
+
+    # Without dt, the time step sizes are the distances of the `tstops`
+    integrator = init(prob, MPLM22(); dt = 0.0, adaptive = false, save_everystep = false,
+                      tstops = range(0.0, 1000.0, length = 1001))
+    SciMLBase.solve!(integrator)
+    @test integrator.cache.step == 1001
+end
+
+@testitem "Evaluation times of MPLM schemes" setup=[Imports, TestHelpers] tags=[:solvers_part3] begin
+    # The starting procedures compute several steps at once. Check that they do not evaluate
+    # the PDS after the final time or after the next discontinuity.
+    schemes = (MPLM22, MPLM33, MPLM43, MPLM54, MPLM75, MPLM106)
+    times = Float64[]
+    function P(u, p, t)
+        push!(times, t)
+        return [0.0 (1 + t)*u[2]; 5*u[1] 0.0]
+    end
+    function P!(P, u, p, t)
+        push!(times, t)
+        fill!(P, zero(eltype(P)))
+        P[1, 2] = (1 + t) * u[2]
+        P[2, 1] = 5 * u[1]
+        return nothing
+    end
+    D(u, p, t) = 0.1 * u
+    D!(D, u, p, t) = (D .= 0.1 .* u; nothing)
+    u0 = [0.9, 0.1]
+    tspan = (0.0, 2.0)
+    probs = (ConservativePDSProblem(P, u0, tspan), ConservativePDSProblem(P!, u0, tspan),
+             PDSProblem(P, D, u0, tspan), PDSProblem(P!, D!, u0, tspan))
+
+    # The accepted values do not depend on the number of steps until the final time.
+    @testset "Final time, $MPLM, $level, $i" for MPLM in schemes, level in 1:2,
+                                                 (i, prob) in enumerate(probs)
+
+        dt = 0.125
+        sol_ref = solve(prob, MPLM(level); dt)
+        for nsteps in 1:10
+            empty!(times)
+            sol = solve(SciMLBase.remake(prob; tspan = (0.0, nsteps * dt)), MPLM(level); dt)
+            @test maximum(times) < nsteps * dt
+            @test sol.u == sol_ref.u[1:(nsteps + 1)]
+        end
+
+        # The last step is shortened.
+        empty!(times)
+        sol = solve(SciMLBase.remake(prob; tspan = (0.0, 1.0)), MPLM(level); dt = 0.03)
+        @test SciMLBase.successful_retcode(sol)
+        @test maximum(times) < 1
+    end
+
+    @testset "Discontinuity, $MPLM, $i" for MPLM in schemes, (i, prob) in enumerate(probs)
+        empty!(times)
+        integrator = init(prob, MPLM(); dt = 0.125, d_discontinuities = [0.5])
+        while integrator.t < 0.5
+            SciMLBase.step!(integrator)
+        end
+        @test integrator.t == 0.5
+        @test maximum(times) < 0.5
+        SciMLBase.solve!(integrator)
+        @test maximum(times) < 2
+    end
+
+    # If the time span is extended after a limited starting procedure, the schemes are
+    # restarted.
+    @testset "Extended time span, $MPLM, $i" for MPLM in schemes[2:end],
+                                                 (i, prob) in enumerate(probs)
+
+        dt = 0.125
+        integrator = init(SciMLBase.remake(prob; tspan = (0.0, dt)), MPLM(); dt)
+        SciMLBase.add_tstop!(integrator, 2.0)
+        SciMLBase.step!(integrator)
+        @test integrator.cache.n_steps == PositiveIntegrators.max_starting_steps(MPLM())
+
+        integrator = init(SciMLBase.remake(prob; tspan = (0.0, dt)), MPLM(); dt)
+        SciMLBase.step!(integrator)
+        @test integrator.cache.n_steps == 1
+        SciMLBase.add_tstop!(integrator, 2.0)
+        sol2 = solve(SciMLBase.remake(prob; u0 = copy(integrator.u), tspan = (dt, 2.0)),
+                     MPLM(); dt)
+        SciMLBase.solve!(integrator)
+        @test integrator.t == 2.0
+        @test integrator.u == sol2.u[end]
+    end
+
+    # The data used by this problem are only defined until the final time. The last step is
+    # shortened.
+    @testset "JAK-STAT, $MPLM" for MPLM in schemes
+        sol = solve(prob_pds_jakstat, MPLM(); dt = 17.0)
+        @test SciMLBase.successful_retcode(sol)
+        @test last(sol.t) == last(prob_pds_jakstat.tspan)
+        @test all(isnonnegative, sol.u)
+    end
+end
+
 @testitem "reinit! test for MPLM integrators" setup=[Imports, TestHelpers] tags=[:solvers_part3] begin
     # Define or fetch test problem
     probs = [prob_pds_linmod, prob_pds_linmod_inplace]

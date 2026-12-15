@@ -74,7 +74,7 @@ end
 # One step of MPE for given production terms P and destruction terms d. These functions are
 # also used in the starting procedures of the MPLM schemes. The in-place version does not
 # modify P unless P is `linsolve.A`, as in `MPECache`.
-@muladd function perform_step_MPE(P, d, dt, uprev, small_constant, linsolve, stats)
+@inline function perform_step_MPE(P, d, dt, uprev, small_constant, linsolve, stats)
     # avoid division by zero due to zero Patankar weights
     σ = add_small_constant(uprev, small_constant)
 
@@ -83,8 +83,7 @@ end
     return u, solved
 end
 
-@muladd function perform_step_MPE!(u, P, d, dt, uprev, σ, small_constant, linsolve,
-                                   stats)
+@inline function perform_step_MPE!(u, P, d, dt, uprev, σ, small_constant, linsolve, stats)
     # avoid division by zero due to zero Patankar weights
     @.. broadcast=false σ=uprev + small_constant
 
