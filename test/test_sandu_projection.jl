@@ -1,4 +1,4 @@
-@testitem "Sandu projection is positive" setup=[Imports, TestHelpers] begin
+@testitem "Sandu projection is positive" setup=[Imports, TestHelpers] tags=[:misc] begin
     # standard arrays
     sol = solve(prob_pds_linmod_array, Euler(); dt = 0.25)
     @test isnegative(sol)
@@ -37,7 +37,7 @@
     @test isnonnegative(sol_cb3)
 end
 
-@testitem "Sandu projection save" setup=[Imports, TestHelpers] begin
+@testitem "Sandu projection save" setup=[Imports, TestHelpers] tags=[:misc] begin
     AT = linear_invariants_stratreac_scaled()
     b = AT * prob_ode_stratreac_scaled.u0
     cb = SanduProjection(Model(Clarabel.Optimizer), AT, b; save = false)
@@ -47,7 +47,7 @@ end
     @test length(sol_cb.t) == 2
 end
 
-@testitem "Sandu projection get_numsteps_SanduProjection" setup=[Imports, TestHelpers] begin
+@testitem "Sandu projection get_numsteps_SanduProjection" setup=[Imports, TestHelpers] tags=[:misc] begin
     AT = linear_invariants_stratreac_scaled()
     b = AT * prob_ode_stratreac_scaled.u0
     cb = SanduProjection(Model(Clarabel.Optimizer), AT, b; save = false)

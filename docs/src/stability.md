@@ -142,20 +142,22 @@ nothing # hide
 
 ### MPRK and MPRKO Schemes
 
-First, we analyze the classic second- and third-order MPRK schemes based on the classical formulation of Runge-Kutta schemes, together with the second-order MPRKO scheme `MPRKO22(1.0, 0.75)`.
+First, we analyze the classic second-, third-, and fourth-order MPRK schemes based on the classical formulation of Runge-Kutta schemes, together with the second-order MPRKO scheme `MPRKO22(1.0, 0.75)`.
 
 ```@example stability
 algs_mprk = [
     MPRK22(0.5), MPRK22(2.0 / 3.0), MPRK22(1.0),
     MPRKO22(1.0, 0.75),
     MPRK43I(1.0, 0.5), MPRK43I(0.5, 0.75),
-    MPRK43II(0.5), MPRK43II(2.0 / 3.0)
+    MPRK43II(0.5), MPRK43II(2.0 / 3.0),
+    MPRK104()
 ]
 labels_mprk = [
     "MPRK22(0.5)", "MPRK22(2/3)", "MPRK22(1.0)",
     "MPRKO22(1.0,0.75)",
     "MPRK43I(1.0,0.5)", "MPRK43I(0.5,0.75)",
-    "MPRK43II(0.5)", "MPRK43II(2/3)"
+    "MPRK43II(0.5)", "MPRK43II(2/3)",
+    "MPRK104()"
 ]
 
 mprk_data = generate_stability_data(algs_mprk, labels_mprk, prob_stab, steady_state, a_grid, dt_grid)

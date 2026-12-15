@@ -124,14 +124,16 @@ prob_d64 = ConservativePDSProblem(P, u0, tspan)
 dts_d64 = Double64(1/2) .^ (5:9)
 
 # select higher-order schemes
-algs4a = [MPDeC(4); MPDeC(5); MPDeC(6)]
-labels4a = ["MPDeC(4)"; "MPDeC(5)"; "MPDeC(6)"]
-algs4b = [MPDeC(7); MPDeC(8)]
-labels4b = ["MPDeC(7)"; "MPDeC(8)"]
-algs4c = [MPDeC(9); MPDeC(10)]
-labels4c = ["MPDeC(9)"; "MPDeC(10)"]
-algs4d = [MPLM54(); MPLM75(); MPLM106()]
-labels4d = ["MPLM54()"; "MPLM75()"; "MPLM106()"]
+algs4a = [MPRK104(); MPDeC(4)]
+labels4a = ["MPRK104()"; "MPDeC(4)"]
+algs4b = [MPDeC(5); MPDeC(6)]
+labels4b = ["MPDeC(5)"; "MPDeC(6)"]
+algs4c = [MPDeC(7); MPDeC(8)]
+labels4c = ["MPDeC(7)"; "MPDeC(8)"]
+algs4d = [MPDeC(9); MPDeC(10)]
+labels4d = ["MPDeC(9)"; "MPDeC(10)"]
+algs4e = [MPLM54(); MPLM75(); MPLM106()]
+labels4e = ["MPLM54()"; "MPLM75()"; "MPLM106()"]
 
 # solver and tolerances to compute reference solution
 test_setup_d64 = Dict(:alg => Vern9(), :reltol => 1e-30, :abstol => 1e-30)
@@ -141,9 +143,10 @@ convergence_table(dts_d64, prob_d64, algs4a, labels4a, test_setup_d64)
 convergence_table(dts_d64, prob_d64, algs4b, labels4b, test_setup_d64)
 convergence_table(dts_d64, prob_d64, algs4c, labels4c, test_setup_d64)
 convergence_table(dts_d64, prob_d64, algs4d, labels4d, test_setup_d64)
+convergence_table(dts_d64, prob_d64, algs4e, labels4e, test_setup_d64)
 ```
 
-Again, all schemes show the expected converge order.
+Again, all schemes show the expected convergence order.
 
 ## Non-conservative PDS
 
@@ -196,6 +199,7 @@ convergence_table(dts_d64, prob_d64, algs4a, labels4a, test_setup_d64)
 convergence_table(dts_d64, prob_d64, algs4b, labels4b, test_setup_d64)
 convergence_table(dts_d64, prob_d64, algs4c, labels4c, test_setup_d64)
 convergence_table(dts_d64, prob_d64, algs4d, labels4d, test_setup_d64)
+convergence_table(dts_d64, prob_d64, algs4e, labels4e, test_setup_d64)
 ```
 
 ## Order reduction
@@ -244,8 +248,9 @@ convergence_table(dts, prob, algs3d, labels3d, test_setup)
 
 convergence_table(dts, prob, algs4a, labels4a, test_setup)
 convergence_table(dts, prob, algs4b, labels4b, test_setup)
-convergence_table(dts, prob, algs4c, labels4c, test_setup) 
-convergence_table(dts_d64, prob_d64, algs4d, labels4d, test_setup_d64) 
+convergence_table(dts, prob, algs4c, labels4c, test_setup)
+convergence_table(dts, prob, algs4d, labels4d, test_setup)
+convergence_table(dts_d64, prob_d64, algs4e, labels4e, test_setup_d64)
 nothing # hide
 ```
 We find that all methods apart from MPDeC(``K``) methods with ``K ≥ 3`` converge as expected.

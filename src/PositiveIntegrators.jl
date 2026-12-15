@@ -55,7 +55,7 @@ end
 export PDSFunction, PDSProblem
 export ConservativePDSFunction, ConservativePDSProblem
 
-export MPE, MPRK22, MPRK43I, MPRK43II
+export MPE, MPRK22, MPRK43I, MPRK43II, MPRK104
 export MPRKO22
 export SSPMPRK22, SSPMPRK43
 export MPDeC

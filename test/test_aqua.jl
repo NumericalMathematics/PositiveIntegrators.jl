@@ -1,4 +1,4 @@
-@testitem "Aqua.jl" begin
+@testitem "Aqua.jl" tags=[:misc] begin
     using Aqua: Aqua
     using RecipesBase: RecipesBase
 
@@ -33,7 +33,7 @@
     end
 end
 
-@testitem "ExplicitImports.jl" begin
+@testitem "ExplicitImports.jl" tags=[:misc] begin
     using ExplicitImports: check_no_implicit_imports, check_no_stale_explicit_imports
 
     @test isnothing(check_no_implicit_imports(PositiveIntegrators))
