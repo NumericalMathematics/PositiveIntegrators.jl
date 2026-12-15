@@ -41,6 +41,9 @@ for human readability.
 - All schemes can be used with dual numbers of ForwardDiff.jl. Previously, most
   schemes threw a `MethodError`, and in-place schemes returned wrong solutions
   for dual numbers.
+- `remake` with a new element type of `u0` also converts the `jac_prototype` of an
+  `ODEFunction` passed as `std_rhs`, so that such problems can be differentiated
+  with ForwardDiff.jl using implicit standard solvers.
 - All schemes solve their linear systems for the Patankar weights `u ./ σ` with
   column scaling. This avoids overflow for tiny Patankar weight denominators `σ`
   and makes sparse LU factorizations accurate. For dense, `Tridiagonal`, and

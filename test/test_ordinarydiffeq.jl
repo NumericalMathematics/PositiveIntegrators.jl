@@ -592,6 +592,15 @@ end
                      dt, abstol, reltol) # use f to create ODEProblem
         t = range(prob.tspan..., length = 100)
         @test sol.(t) ≈ sol2.(t) ≈ sol3.(t)
+
+        # The `jac_prototype` of `std_rhs` is converted to dual numbers. The problem is
+        # linear, so the derivative with respect to a scaling of u0 is known.
+        function objective(x)
+            sol = solve(SciMLBase.remake(prob; u0 = x .* prob.u0), alg; dt = 1.0,
+                        adaptive = false)
+            return sum(abs2, sol.u[end])
+        end
+        @test ForwardDiff.derivative(objective, 1.0) ≈ 2 * objective(1.0)
     end
 end
 
