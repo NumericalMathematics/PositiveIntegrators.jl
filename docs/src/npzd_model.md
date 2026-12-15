@@ -173,7 +173,7 @@ This solution is also nonnegative.
 isnonnegative(sol_static)
 ```
 
-The above implementation of the NPZD model using `StaticArrays` can also be found in the [Example Problems](https://NumericalMathematics.github.io/PositiveIntegrators.jl/dev/api_reference/#Example-problems) as [`prob_pds_npzd`](@ref).
+The above implementation of the NPZD model using StaticArrays.jl can also be found in the [Example Problems](https://NumericalMathematics.github.io/PositiveIntegrators.jl/dev/api_reference/#Example-problems) as [`prob_pds_npzd`](@ref).
 
 ### Performance comparison
 

@@ -218,7 +218,7 @@ mplm_data = generate_stability_data(algs_mplm, labels_mplm, prob_stab, steady_st
 plot_stability_grid(mplm_data, labels_mplm, a_grid, dt_grid)
 ```
 
-The white areas in the plots represent parameter configurations where `DifferentialEquations.jl` triggered an instability warning and aborted the simulation.
+The white areas in the plots represent parameter configurations where DifferentialEquations.jl triggered an instability warning and aborted the simulation.
 
 None of the `MPLM` schemes shows excellent stability behavior across the entire parameter space. Instead, they all exhibit a clear diagonal boundary where the steady state is either not reached within the given time frame (yellow/green regions) or the integration fails entirely (white regions) as stiffness increases.
 

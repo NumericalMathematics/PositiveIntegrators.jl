@@ -109,7 +109,7 @@ The tables show that all schemes converge as expected.
 
 ### Higher-order MPRK schemes
 
-To actually see the order of higher-order methods we need to use more accurate floating-point numbers. Here, we use [`DoubleFloats`](https://github.com/JuliaMath/DoubleFloats.jl).
+To actually see the order of higher-order methods we need to use more accurate floating-point numbers. Here, we use [DoubleFloats.jl](https://github.com/JuliaMath/DoubleFloats.jl).
 
 ```@example eoc
 using DoubleFloats 
