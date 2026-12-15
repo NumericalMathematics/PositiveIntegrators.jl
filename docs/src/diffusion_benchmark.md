@@ -18,8 +18,9 @@ using Plots
 using Interpolations
 
 function plot_diffusion_xt(sol, title_str = "Diffusion Solution in (x,t)-Plane")
-    # Extract original x and t grids
-    x_orig = range(0.0, 1.0; length = length(sol.u[1]))
+    # Cell centers of the finite-volume discretization and time steps
+    dx = 1 / length(sol.u[1])
+    x_orig = range(dx / 2, 1 - dx / 2; length = length(sol.u[1]))
     t_orig = sol.t
     U_orig = hcat(sol.u...)'  # Dimensions: (length(t), length(x))
 
@@ -121,7 +122,7 @@ sol_MPDeC10 = solve(prob, MPDeC(10))
 
 p1 = plot_diffusion_xt(ref_sol, "Reference solution");
 p2 = plot_diffusion_xt(sol_MPRK22, "MPRK22(1.0)");
-p3 = plot_diffusion_xt(sol_MPRK43, "MPRK43I(0.5, 0.75)");
+p3 = plot_diffusion_xt(sol_MPRK43, "MPRK43I(1.0, 0.5)");
 p4 = plot_diffusion_xt(sol_MPDeC10, "MPDeC(10)");
 plot(p1, p2, p3, p4, layout=(2,2))
 ```

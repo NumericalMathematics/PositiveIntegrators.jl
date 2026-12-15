@@ -4,6 +4,22 @@
 abstract type MPLMMutableCache <: OrdinaryDiffEqMutableCache end
 get_fsalfirstlast(cache::MPLMMutableCache, rate_prototype) = (nothing, nothing)
 
+# The starting procedures compute up to `max_starting_steps(alg) * 2^(substep_level + 1)`
+# substeps. This number must be representable as `Int`.
+function check_substep_level(alg)
+    (; substep_level) = alg
+    name = nameof(typeof(alg))
+    if substep_level < 1
+        throw(ArgumentError("$name requires a positive integer for the substep level."))
+    end
+    max_substeps = typemax(Int) ÷ max_starting_steps(alg)
+    max_level = ndigits(max_substeps; base = 2) - 2
+    if substep_level > max_level
+        throw(ArgumentError("$name requires a substep level of at most $max_level, got $substep_level."))
+    end
+    return nothing
+end
+
 #### MPLM22 ############################################################################
 """
     MPLM22([substep_level::Integer]; [linsolve = ..., small_constant = ...])
@@ -93,9 +109,6 @@ function MPLM22(n::Integer; kwargs...)
 end
 
 function MPLM22(; substep_level = 1, linsolve = LUFactorization(), small_constant = nothing)
-    if substep_level < 1
-        throw(ArgumentError("MPLM22 requires a positive integer for the substep level."))
-    end
     if isnothing(small_constant)
         small_constant_function = floatmin
     elseif small_constant isa Number
@@ -103,7 +116,9 @@ function MPLM22(; substep_level = 1, linsolve = LUFactorization(), small_constan
     else # assume small_constant isa Function
         small_constant_function = small_constant
     end
-    MPLM22(substep_level, linsolve, small_constant_function)
+    alg = MPLM22(substep_level, linsolve, small_constant_function)
+    check_substep_level(alg)
+    return alg
 end
 
 function alg_cache(alg::MPLM22, u, rate_prototype, ::Type{uEltypeNoUnits},
@@ -242,9 +257,6 @@ function MPLM33(n::Integer; kwargs...)
 end
 
 function MPLM33(; substep_level = 1, linsolve = LUFactorization(), small_constant = nothing)
-    if substep_level < 1
-        throw(ArgumentError("MPLM33 requires a positive integer for the substep level."))
-    end
     if isnothing(small_constant)
         small_constant_function = floatmin
     elseif small_constant isa Number
@@ -252,7 +264,9 @@ function MPLM33(; substep_level = 1, linsolve = LUFactorization(), small_constan
     else # assume small_constant isa Function
         small_constant_function = small_constant
     end
-    MPLM33(substep_level, linsolve, small_constant_function)
+    alg = MPLM33(substep_level, linsolve, small_constant_function)
+    check_substep_level(alg)
+    return alg
 end
 
 function get_constant_parameters(alg::MPLM33, ::Type{uEltypeNoUnits}) where {uEltypeNoUnits}
@@ -465,9 +479,6 @@ function MPLM43(n::Integer; kwargs...)
 end
 
 function MPLM43(; substep_level = 1, linsolve = LUFactorization(), small_constant = nothing)
-    if substep_level < 1
-        throw(ArgumentError("MPLM43 requires a positive integer for the substep level."))
-    end
     if isnothing(small_constant)
         small_constant_function = floatmin
     elseif small_constant isa Number
@@ -475,7 +486,9 @@ function MPLM43(; substep_level = 1, linsolve = LUFactorization(), small_constan
     else # assume small_constant isa Function
         small_constant_function = small_constant
     end
-    MPLM43(substep_level, linsolve, small_constant_function)
+    alg = MPLM43(substep_level, linsolve, small_constant_function)
+    check_substep_level(alg)
+    return alg
 end
 
 function get_constant_parameters(alg::MPLM43, ::Type{uEltypeNoUnits}) where {uEltypeNoUnits}
@@ -591,6 +604,10 @@ destruction terms neither after the final time nor after the next discontinuity 
 You can optionally choose `substep_level`, which controls the time step size reduction within the 
 initialization of the multistep method. If `substep_level = N` then the time step size `dt / 2^(N+1)` is used
 in the initialization phase, where `dt` denotes the time step size of the outer method. 
+The number of substeps does not depend on `dt`. Therefore, the error of the values computed in the
+initialization phase is only of third order as `dt` tends to zero. It dominates the error for
+sufficiently small `dt`, where the observed order of convergence decreases from four to three.
+A larger `substep_level` shifts this effect to smaller time step sizes.
 Additionally, you can choose the linear solver to be used by passing an
 algorithm from [LinearSolve.jl](https://github.com/SciML/LinearSolve.jl)
 as keyword argument `linsolve`.
@@ -681,9 +698,6 @@ function MPLM54(n::Integer; kwargs...)
 end
 
 function MPLM54(; substep_level = 1, linsolve = LUFactorization(), small_constant = nothing)
-    if substep_level < 1
-        throw(ArgumentError("MPLM54 requires a positive integer for the substep level."))
-    end
     if isnothing(small_constant)
         small_constant_function = floatmin
     elseif small_constant isa Number
@@ -691,7 +705,9 @@ function MPLM54(; substep_level = 1, linsolve = LUFactorization(), small_constan
     else # assume small_constant isa Function
         small_constant_function = small_constant
     end
-    MPLM54(substep_level, linsolve, small_constant_function)
+    alg = MPLM54(substep_level, linsolve, small_constant_function)
+    check_substep_level(alg)
+    return alg
 end
 
 function get_constant_parameters(alg::MPLM54, ::Type{uEltypeNoUnits}) where {uEltypeNoUnits}
@@ -813,6 +829,10 @@ destruction terms neither after the final time nor after the next discontinuity 
 You can optionally choose `substep_level`, which controls the time step size reduction within the 
 initialization of the multistep method. If `substep_level = N` then the time step size `dt / 2^(N+1)` is used
 in the initialization phase, where `dt` denotes the time step size of the outer method. 
+The number of substeps does not depend on `dt`. Therefore, the error of the values computed in the
+initialization phase is only of third order as `dt` tends to zero. It dominates the error for
+sufficiently small `dt`, where the observed order of convergence decreases from five to three.
+A larger `substep_level` shifts this effect to smaller time step sizes.
 Additionally, you can choose the linear solver to be used by passing an
 algorithm from [LinearSolve.jl](https://github.com/SciML/LinearSolve.jl)
 as keyword argument `linsolve`.
@@ -916,9 +936,6 @@ function MPLM75(n::Integer; kwargs...)
 end
 
 function MPLM75(; substep_level = 1, linsolve = LUFactorization(), small_constant = nothing)
-    if substep_level < 1
-        throw(ArgumentError("MPLM75 requires a positive integer for the substep level."))
-    end
     if isnothing(small_constant)
         small_constant_function = floatmin
     elseif small_constant isa Number
@@ -926,7 +943,9 @@ function MPLM75(; substep_level = 1, linsolve = LUFactorization(), small_constan
     else # assume small_constant isa Function
         small_constant_function = small_constant
     end
-    MPLM75(substep_level, linsolve, small_constant_function)
+    alg = MPLM75(substep_level, linsolve, small_constant_function)
+    check_substep_level(alg)
+    return alg
 end
 
 function get_constant_parameters(alg::MPLM75, ::Type{uEltypeNoUnits}) where {uEltypeNoUnits}
@@ -1052,6 +1071,10 @@ Moreover, the method is restarted at discontinuities declared by the keyword arg
 You can optionally choose `substep_level`, which controls the time step size reduction within the 
 initialization of the multistep method. If `substep_level = N` then the time step size `dt / 2^(N+1)` is used
 in the initialization phase, where `dt` denotes the time step size of the outer method. 
+The number of substeps does not depend on `dt`. Therefore, the error of the values computed in the
+initialization phase is only of third order as `dt` tends to zero. It dominates the error for
+sufficiently small `dt`, where the observed order of convergence decreases from six to three.
+A larger `substep_level` shifts this effect to smaller time step sizes.
 Additionally, you can choose the linear solver to be used by passing an
 algorithm from [LinearSolve.jl](https://github.com/SciML/LinearSolve.jl)
 as keyword argument `linsolve`.
@@ -1176,9 +1199,6 @@ end
 
 function MPLM106(; substep_level = 1, linsolve = LUFactorization(),
                  small_constant = nothing)
-    if substep_level < 1
-        throw(ArgumentError("MPLM106 requires a positive integer for the substep level."))
-    end
     if isnothing(small_constant)
         small_constant_function = floatmin
     elseif small_constant isa Number
@@ -1186,7 +1206,9 @@ function MPLM106(; substep_level = 1, linsolve = LUFactorization(),
     else # assume small_constant isa Function
         small_constant_function = small_constant
     end
-    MPLM106(substep_level, linsolve, small_constant_function)
+    alg = MPLM106(substep_level, linsolve, small_constant_function)
+    check_substep_level(alg)
+    return alg
 end
 
 function get_constant_parameters(alg::MPLM106,
@@ -1509,9 +1531,11 @@ function number_of_starting_steps(integrator)
     end
 
     # Rounding errors must not reduce the number of steps. In particular, the result is at
-    # least one since `dt` does not exceed the distance to the next `tstop`.
+    # least one since `dt` does not exceed the distance to the next `tstop`. The tolerance is
+    # at most the size of the last substep relative to `dt`. Otherwise, the production and
+    # destruction terms could be evaluated after `tdir_end`.
     n = (tdir_end - tdir_t) / abs(dt)
-    n += sqrt(eps(float(one(n))))
+    n += min(sqrt(eps(float(one(n)))), exp2(-(alg.substep_level + 1)))
     return n < n_max ? max(1, floor(Int, n)) : n_max
 end
 
@@ -1526,15 +1550,19 @@ end
 # - The time step size has changed.
 # - The starting procedure has been limited to fewer steps than required for the multistep
 #   method, see `number_of_starting_steps`, and all of them have been used.
-# Rounding errors must not trigger a restart.
+# Rounding errors that are small compared to `dt` must not trigger a restart. If `dt` is close
+# to the spacing of the floating-point numbers at `t`, rounding errors are a substantial
+# deviation from equidistant times and trigger a restart.
 function restart_if_needed!(cache, integrator, dt)
     (; t, tdir, iter, opts) = integrator
     t_next = t + dt
 
     # OrdinaryDiffEqCore.jl sets the time to the next `tstop` if the distance is at most
-    # 100 units in the last place.
+    # 100 units in the last place. This can be a large part of `dt` if `abs(t)` is large.
+    # Then, the history is not equidistant, so the tolerance is limited to a small fraction
+    # of `dt`.
     ulp = eps(float(abs(t) + abs(dt)))
-    tol = 128 * ulp
+    tol = min(128 * ulp, abs(dt) / 128)
 
     # In general, `dt` is the time step size `dtcache` set by the user. It is the distance to
     # the next `tstop` if this distance is smaller. Both agree up to the rounding errors
@@ -1569,6 +1597,11 @@ function restart_if_needed!(cache, integrator, dt)
     return nothing
 end
 
+# The starting procedures evaluate the production and destruction terms at `t + i * dts`,
+# where `t` is the time at the beginning of the step and `dts` the size of the substeps.
+# Adding `dts` to the current time repeatedly would accumulate rounding errors, which can
+# exceed the final time if `dts` is close to the spacing of the floating-point numbers.
+
 #### MPLM22 ##############################################################################
 @muladd function start_MPLM22(P, d, t, dt, uprev, f, p, small_constant, linsolve, stats;
                               substep_exp = 2)
@@ -1576,22 +1609,15 @@ end
     dt = dt / substeps
 
     u = uprev
-    @inbounds for _ in 1:(substeps - 1)
+    for i in 1:(substeps - 1)
         u, solved = perform_step_MPE(P, d, dt, u, small_constant, linsolve, stats)
-        solved || return u, t, solved
+        solved || return u, solved
 
-        t += dt
-
-        P, d = evaluate_pds(f, u, p, t)
+        P, d = evaluate_pds(f, u, p, t + i * dt)
         stats.nf += 1
     end
 
-    u, solved = perform_step_MPE(P, d, dt, u, small_constant, linsolve, stats)
-    solved || return u, t, solved
-
-    t += dt
-
-    return u, t, solved
+    return perform_step_MPE(P, d, dt, u, small_constant, linsolve, stats)
 end
 
 @muladd function start_MPLM22!(u, uprev, P, d, t, dt, σ, f, p, small_constant, linsolve,
@@ -1600,22 +1626,15 @@ end
     dt = dt / substeps
 
     u .= uprev
-    @inbounds for _ in 1:(substeps - 1)
+    for i in 1:(substeps - 1)
         solved = perform_step_MPE!(u, P, d, dt, u, σ, small_constant, linsolve, stats)
-        solved || return t, solved
+        solved || return solved
 
-        t += dt
-
-        evaluate_pds!(P, d, f, u, p, t)
+        evaluate_pds!(P, d, f, u, p, t + i * dt)
         stats.nf += 1
     end
 
-    solved = perform_step_MPE!(u, P, d, dt, u, σ, small_constant, linsolve, stats)
-    solved || return t, solved
-
-    t += dt
-
-    return t, solved
+    return perform_step_MPE!(u, P, d, dt, u, σ, small_constant, linsolve, stats)
 end
 
 @muladd function perform_step_MPLM22(P, d, dt, uprev, uprev2, linsolve, stats,
@@ -1659,9 +1678,9 @@ end
         integrator.stats.nf += 1
 
         # compute initial values
-        u, _, solved = start_MPLM22(P, d, t, dt, uprev, f, p, small_constant,
-                                    alg.linsolve, integrator.stats;
-                                    substep_exp = alg.substep_level + 1)
+        u, solved = start_MPLM22(P, d, t, dt, uprev, f, p, small_constant,
+                                 alg.linsolve, integrator.stats;
+                                 substep_exp = alg.substep_level + 1)
         solved || return reject_step!(integrator)
     else
         # increase step counter
@@ -1696,9 +1715,9 @@ end
         integrator.stats.nf += 1
 
         # compute initial values
-        t, solved = start_MPLM22!(u, uprev, P, D, t, dt, σ, f, p, small_constant,
-                                  linsolve, integrator.stats;
-                                  substep_exp = alg.substep_level + 1)
+        solved = start_MPLM22!(u, uprev, P, D, t, dt, σ, f, p, small_constant,
+                               linsolve, integrator.stats;
+                               substep_exp = alg.substep_level + 1)
         solved || return reject_step!(integrator)
     else
         # increase step counter
@@ -1726,29 +1745,27 @@ end
     start_values = ntuple(Returns(uprev), Val(2))
 
     # substep 1
-    u, t, solved = start_MPLM22(P, d, t, dts, uprev, f, p, small_constant, linsolve,
-                                stats; substep_exp)
-    solved || return start_values, t, solved
+    u, solved = start_MPLM22(P, d, t, dts, uprev, f, p, small_constant, linsolve,
+                             stats; substep_exp)
+    solved || return start_values, solved
 
     # substeps 2 - n_substeps
     for i in 2:n_substeps
         uprev2, uprev = uprev, u
 
-        P, d = evaluate_pds(f, uprev, p, t)
+        P, d = evaluate_pds(f, uprev, p, t + (i - 1) * dts)
         stats.nf += 1
 
         u, solved = perform_step_MPLM22(P, d, dts, uprev, uprev2, linsolve, stats,
                                         small_constant)
-        solved || return start_values, t, solved
-
-        t += dts
+        solved || return start_values, solved
 
         if i % substeps == 0
             start_values = Base.setindex(start_values, u, i ÷ substeps)
         end
     end
 
-    return start_values, t, solved
+    return start_values, solved
 end
 
 @muladd function start_MPLM33!(tmp, v, vprev, vprev2, P, d, t, dt, σ, f, p,
@@ -1759,22 +1776,20 @@ end
     n_substeps = n_steps * substeps
 
     # substep 1
-    t, solved = start_MPLM22!(v, vprev, P, d, t, dts, σ, f, p, small_constant,
-                              linsolve, stats; substep_exp)
-    solved || return t, solved
+    solved = start_MPLM22!(v, vprev, P, d, t, dts, σ, f, p, small_constant,
+                           linsolve, stats; substep_exp)
+    solved || return solved
 
     # substeps 2 - n_substeps
     for i in 2:n_substeps
         shift!(v, vprev, vprev2)
 
-        evaluate_pds!(P, d, f, vprev, p, t)
+        evaluate_pds!(P, d, f, vprev, p, t + (i - 1) * dts)
         stats.nf += 1
 
         solved = perform_step_MPLM22!(v, P, d, dts, vprev, vprev2, σ,
                                       linsolve, stats, small_constant)
-        solved || return t, solved
-
-        t += dts
+        solved || return solved
 
         # the last starting value is stored in v
         if i == substeps
@@ -1782,7 +1797,7 @@ end
         end
     end
 
-    return t, solved
+    return solved
 end
 
 @muladd function perform_step_MPLM33(P_tup, d_tup, dt, u_tup, linsolve, stats, αβ,
@@ -1847,9 +1862,9 @@ end
         integrator.stats.nf += 1
 
         # compute initial values 
-        v, t, solved = start_MPLM33(P, d, t, dt, uprev, f, p, small_constant,
-                                    alg.linsolve, integrator.stats;
-                                    substep_exp = alg.substep_level + 1, cache.n_steps)
+        v, solved = start_MPLM33(P, d, t, dt, uprev, f, p, small_constant,
+                                 alg.linsolve, integrator.stats;
+                                 substep_exp = alg.substep_level + 1, cache.n_steps)
         solved || return reject_step!(integrator)
 
         u = v[1]
@@ -1921,10 +1936,10 @@ end
 
         # compute initial values 
         # we use u for the value of u needed in step 1 and v for the value needed in step 2.
-        _, solved = start_MPLM33!(u, v, vprev, vprev2, P, d, t, dt, σ, f, p,
-                                  small_constant,
-                                  linsolve, integrator.stats;
-                                  substep_exp = alg.substep_level + 1, cache.n_steps)
+        solved = start_MPLM33!(u, v, vprev, vprev2, P, d, t, dt, σ, f, p,
+                               small_constant,
+                               linsolve, integrator.stats;
+                               substep_exp = alg.substep_level + 1, cache.n_steps)
         solved || return reject_step!(integrator)
 
         # reset P and d
@@ -1976,16 +1991,16 @@ end
     start_values = ntuple(Returns(uprev), Val(3))
 
     # substeps 1 - 2
-    v, t, solved = start_MPLM33(P, d, t, dts, uprev, f, p, small_constant, linsolve,
-                                stats; substep_exp, n_steps = 2)
-    solved || return start_values, t, solved
+    v, solved = start_MPLM33(P, d, t, dts, uprev, f, p, small_constant, linsolve,
+                             stats; substep_exp, n_steps = 2)
+    solved || return start_values, solved
 
     uprev2 = uprev
     P2 = P
     d2 = d
 
     uprev = v[1]
-    P, d = evaluate_pds(f, uprev, p, t - dts)
+    P, d = evaluate_pds(f, uprev, p, t + dts)
     stats.nf += 1
 
     u = v[2]
@@ -1996,7 +2011,7 @@ end
         P3, P2 = (P2, P)
         d3, d2 = (d2, d)
 
-        P, d = evaluate_pds(f, uprev, p, t)
+        P, d = evaluate_pds(f, uprev, p, t + (i - 1) * dts)
         stats.nf += 1
 
         P_tup = (P, P2, P3)
@@ -2005,16 +2020,14 @@ end
 
         u, solved = perform_step_MPLM33(P_tup, d_tup, dts, u_tup, linsolve, stats, αβ33,
                                         small_constant)
-        solved || return start_values, t, solved
-
-        t += dts
+        solved || return start_values, solved
 
         if i % substeps == 0
             start_values = Base.setindex(start_values, u, i ÷ substeps)
         end
     end
 
-    return start_values, t, solved
+    return start_values, solved
 end
 
 @muladd function start_MPLM43!(tmp, tmp2, v, vprev, vprev2,
@@ -2037,9 +2050,9 @@ end
     !isnothing(d) && (d3 .= d)
 
     # substeps 1 - 2
-    t, solved = start_MPLM33!(tmp, v, vprev, vprev2, P, d, t, dts, σ, f, p,
-                              small_constant, linsolve, stats; substep_exp)
-    solved || return t, solved
+    solved = start_MPLM33!(tmp, v, vprev, vprev2, P, d, t, dts, σ, f, p,
+                           small_constant, linsolve, stats; substep_exp)
+    solved || return solved
 
     # vprev3 must be initialized as uprev.
     vprev2 .= vprev3 # == uprev
@@ -2047,7 +2060,7 @@ end
     !isnothing(d3) && (d2 .= d3)
 
     vprev .= tmp
-    evaluate_pds!(P, d, f, vprev, p, t - dts)
+    evaluate_pds!(P, d, f, vprev, p, t + dts)
     stats.nf += 1
 
     # substeps 3 - n_substeps
@@ -2056,14 +2069,12 @@ end
         shift!(P_tup...)
         shift!(d_tup...)
 
-        evaluate_pds!(P, d, f, vprev, p, t)
+        evaluate_pds!(P, d, f, vprev, p, t + (i - 1) * dts)
         stats.nf += 1
 
         solved = perform_step_MPLM33!(v, P_tup, d_tup, dts, v_tup, σ, linsolve, stats,
                                       αβ33, small_constant)
-        solved || return t, solved
-
-        t += dts
+        solved || return solved
 
         # the last starting value is stored in v
         step = i ÷ substeps
@@ -2072,7 +2083,7 @@ end
         end
     end
 
-    return t, solved
+    return solved
 end
 
 @muladd function perform_step_MPLM43(P_tup, d_tup, dt, u_tup, linsolve, stats, αβ,
@@ -2137,9 +2148,9 @@ end
         integrator.stats.nf += 1
 
         # compute initial values 
-        v, _, solved = start_MPLM43(P, d, t, dt, uprev, f, p, small_constant,
-                                    alg.linsolve, integrator.stats;
-                                    substep_exp = alg.substep_level + 1, cache.n_steps)
+        v, solved = start_MPLM43(P, d, t, dt, uprev, f, p, small_constant,
+                                 alg.linsolve, integrator.stats;
+                                 substep_exp = alg.substep_level + 1, cache.n_steps)
         solved || return reject_step!(integrator)
 
         u = v[1]
@@ -2223,11 +2234,11 @@ end
 
         # compute initial values 
         # we use u, u_step2, u_step3 to store the values of u needed in steps 1, 2 ,3.
-        _, solved = start_MPLM43!(u, u_step2, u_step3, vprev, vprev2, vprev3,
-                                  P, P2, P3, d, d2, d3, t, dt, σ, f, p,
-                                  small_constant,
-                                  linsolve, integrator.stats;
-                                  substep_exp = alg.substep_level + 1, cache.n_steps)
+        solved = start_MPLM43!(u, u_step2, u_step3, vprev, vprev2, vprev3,
+                               P, P2, P3, d, d2, d3, t, dt, σ, f, p,
+                               small_constant,
+                               linsolve, integrator.stats;
+                               substep_exp = alg.substep_level + 1, cache.n_steps)
         solved || return reject_step!(integrator)
 
         # reset P
@@ -2289,20 +2300,20 @@ end
     start_values = ntuple(Returns(uprev), Val(4))
 
     # substeps 1 - 3
-    v, t, solved = start_MPLM43(P, d, t, dts, uprev, f, p, small_constant, linsolve,
-                                stats; substep_exp, n_steps = 3)
-    solved || return start_values, t, solved
+    v, solved = start_MPLM43(P, d, t, dts, uprev, f, p, small_constant, linsolve,
+                             stats; substep_exp, n_steps = 3)
+    solved || return start_values, solved
 
     uprev3 = uprev
     P3 = P
     d3 = d
 
     uprev2 = v[1]
-    P2, d2 = evaluate_pds(f, uprev2, p, t - 2 * dts)
+    P2, d2 = evaluate_pds(f, uprev2, p, t + dts)
     stats.nf += 1
 
     uprev = v[2]
-    P, d = evaluate_pds(f, uprev, p, t - dts)
+    P, d = evaluate_pds(f, uprev, p, t + 2 * dts)
     stats.nf += 1
 
     u = v[3]
@@ -2313,7 +2324,7 @@ end
         P4, P3, P2 = (P3, P2, P)
         d4, d3, d2 = (d3, d2, d)
 
-        P, d = evaluate_pds(f, uprev, p, t)
+        P, d = evaluate_pds(f, uprev, p, t + (i - 1) * dts)
         stats.nf += 1
 
         P_tup = (P, P2, P3, P4)
@@ -2322,16 +2333,14 @@ end
 
         u, solved = perform_step_MPLM43(P_tup, d_tup, dts, u_tup, linsolve, stats, αβ43,
                                         small_constant)
-        solved || return start_values, t, solved
-
-        t += dts
+        solved || return start_values, solved
 
         if i % substeps == 0
             start_values = Base.setindex(start_values, u, i ÷ substeps)
         end
     end
 
-    return start_values, t, solved
+    return start_values, solved
 end
 
 @muladd function start_MPLM54!(tmp, tmp2, tmp3, v, vprev, vprev2, vprev3, vprev4,
@@ -2354,10 +2363,10 @@ end
     !isnothing(d) && (d4 .= d)
 
     # substeps 1 - 3
-    t, solved = start_MPLM43!(tmp, tmp2, v, vprev, vprev2,
-                              vprev3, P, P2, P3, d, d2, d3, t, dts, σ, f, p,
-                              small_constant, linsolve, stats; substep_exp)
-    solved || return t, solved
+    solved = start_MPLM43!(tmp, tmp2, v, vprev, vprev2,
+                           vprev3, P, P2, P3, d, d2, d3, t, dts, σ, f, p,
+                           small_constant, linsolve, stats; substep_exp)
+    solved || return solved
 
     # vprev4 must be initialized as uprev.
     vprev3 .= vprev4 # == uprev
@@ -2365,11 +2374,11 @@ end
     !isnothing(d4) && (d3 .= d4)
 
     vprev2 .= tmp
-    evaluate_pds!(P2, d2, f, vprev2, p, t - 2 * dts)
+    evaluate_pds!(P2, d2, f, vprev2, p, t + dts)
     stats.nf += 1
 
     vprev .= tmp2
-    evaluate_pds!(P, d, f, vprev, p, t - dts)
+    evaluate_pds!(P, d, f, vprev, p, t + 2 * dts)
     stats.nf += 1
 
     # substeps 4 - n_substeps
@@ -2378,14 +2387,12 @@ end
         shift!(P_tup...)
         shift!(d_tup...)
 
-        evaluate_pds!(P, d, f, vprev, p, t)
+        evaluate_pds!(P, d, f, vprev, p, t + (i - 1) * dts)
         stats.nf += 1
 
         solved = perform_step_MPLM43!(v, P_tup, d_tup, dts, v_tup, σ, linsolve, stats,
                                       αβ43, small_constant)
-        solved || return t, solved
-
-        t += dts
+        solved || return solved
 
         # the last starting value is stored in v
         step = i ÷ substeps
@@ -2394,7 +2401,7 @@ end
         end
     end
 
-    return t, solved
+    return solved
 end
 
 @muladd function perform_step_MPLM54(P_tup, d_tup, dt, u_tup, linsolve, stats, αβ,
@@ -2467,9 +2474,9 @@ end
         integrator.stats.nf += 1
 
         # compute initial values 
-        v, _, solved = start_MPLM54(P, d, t, dt, uprev, f, p, small_constant,
-                                    alg.linsolve, integrator.stats;
-                                    substep_exp = alg.substep_level + 1, cache.n_steps)
+        v, solved = start_MPLM54(P, d, t, dt, uprev, f, p, small_constant,
+                                 alg.linsolve, integrator.stats;
+                                 substep_exp = alg.substep_level + 1, cache.n_steps)
         solved || return reject_step!(integrator)
 
         u = v[1]
@@ -2571,14 +2578,14 @@ end
         vprev4 .= uprev
 
         # compute initial values 
-        _, solved = start_MPLM54!(u, u_step2, u_step3, u_step4, vprev, vprev2,
-                                  vprev3,
-                                  vprev4,
-                                  P, P2, P3, P4, d, d2, d3, d4, t,
-                                  dt, σ, f, p,
-                                  small_constant,
-                                  linsolve, integrator.stats;
-                                  substep_exp = alg.substep_level + 1, cache.n_steps)
+        solved = start_MPLM54!(u, u_step2, u_step3, u_step4, vprev, vprev2,
+                               vprev3,
+                               vprev4,
+                               P, P2, P3, P4, d, d2, d3, d4, t,
+                               dt, σ, f, p,
+                               small_constant,
+                               linsolve, integrator.stats;
+                               substep_exp = alg.substep_level + 1, cache.n_steps)
         solved || return reject_step!(integrator)
 
         # reset P
@@ -2650,13 +2657,13 @@ end
     start_values = ntuple(Returns(uprev), Val(6))
 
     # substeps 1 - 4
-    v, t, solved = start_MPLM54(P, d, t, dts, uprev, f, p, small_constant, linsolve,
-                                stats; substep_exp, n_steps = 4)
-    solved || return start_values, t, solved
+    v, solved = start_MPLM54(P, d, t, dts, uprev, f, p, small_constant, linsolve,
+                             stats; substep_exp, n_steps = 4)
+    solved || return start_values, solved
 
     if substeps == 4
         start_values = Base.setindex(start_values, v[4], 1)
-        n_steps == 1 && return start_values, t, solved
+        n_steps == 1 && return start_values, solved
     end
 
     uprev4 = uprev
@@ -2664,15 +2671,15 @@ end
     d4 = d
 
     uprev3 = v[1]
-    P3, d3 = evaluate_pds(f, uprev3, p, t - 3 * dts)
+    P3, d3 = evaluate_pds(f, uprev3, p, t + dts)
     stats.nf += 1
 
     uprev2 = v[2]
-    P2, d2 = evaluate_pds(f, uprev2, p, t - 2 * dts)
+    P2, d2 = evaluate_pds(f, uprev2, p, t + 2 * dts)
     stats.nf += 1
 
     uprev = v[3]
-    P, d = evaluate_pds(f, uprev, p, t - dts)
+    P, d = evaluate_pds(f, uprev, p, t + 3 * dts)
     stats.nf += 1
 
     u = v[4]
@@ -2683,7 +2690,7 @@ end
         P5, P4, P3, P2 = (P4, P3, P2, P)
         d5, d4, d3, d2 = (d4, d3, d2, d)
 
-        P, d = evaluate_pds(f, uprev, p, t)
+        P, d = evaluate_pds(f, uprev, p, t + (i - 1) * dts)
         stats.nf += 1
 
         P_tup = (P, P2, P3, P4, P5)
@@ -2692,16 +2699,14 @@ end
 
         u, solved = perform_step_MPLM54(P_tup, d_tup, dts, u_tup, linsolve, stats, αβ54,
                                         small_constant)
-        solved || return start_values, t, solved
-
-        t += dts
+        solved || return start_values, solved
 
         if i % substeps == 0
             start_values = Base.setindex(start_values, u, i ÷ substeps)
         end
     end
 
-    return start_values, t, solved
+    return start_values, solved
 end
 
 @muladd function start_MPLM75!(tmp, tmp2, tmp3, tmp4, tmp5, v, vprev, vprev2, vprev3,
@@ -2725,14 +2730,14 @@ end
     !isnothing(d) && (d5 .= d)
 
     # substeps 1 - 4
-    t, solved = start_MPLM54!(tmp, tmp2, tmp3, v, vprev, vprev2, vprev3, vprev4,
-                              P, P2, P3, P4, d, d2, d3, d4, t, dts, σ, f, p,
-                              small_constant, linsolve, stats; substep_exp)
-    solved || return t, solved
+    solved = start_MPLM54!(tmp, tmp2, tmp3, v, vprev, vprev2, vprev3, vprev4,
+                           P, P2, P3, P4, d, d2, d3, d4, t, dts, σ, f, p,
+                           small_constant, linsolve, stats; substep_exp)
+    solved || return solved
 
     if n_substeps == 4
         tmp .= v
-        return t, solved
+        return solved
     end
 
     # vprev5 must be initialized as uprev.
@@ -2741,15 +2746,15 @@ end
     !isnothing(d5) && (d4 .= d5)
 
     vprev3 .= tmp
-    evaluate_pds!(P3, d3, f, vprev3, p, t - 3 * dts)
+    evaluate_pds!(P3, d3, f, vprev3, p, t + dts)
     stats.nf += 1
 
     vprev2 .= tmp2
-    evaluate_pds!(P2, d2, f, vprev2, p, t - 2 * dts)
+    evaluate_pds!(P2, d2, f, vprev2, p, t + 2 * dts)
     stats.nf += 1
 
     vprev .= tmp3
-    evaluate_pds!(P, d, f, vprev, p, t - dts)
+    evaluate_pds!(P, d, f, vprev, p, t + 3 * dts)
     stats.nf += 1
 
     if substeps == 4
@@ -2762,14 +2767,12 @@ end
         shift!(P_tup...)
         shift!(d_tup...)
 
-        evaluate_pds!(P, d, f, vprev, p, t)
+        evaluate_pds!(P, d, f, vprev, p, t + (i - 1) * dts)
         stats.nf += 1
 
         solved = perform_step_MPLM54!(v, P_tup, d_tup, d_tmp, dts, v_tup, σ,
                                       linsolve, stats, αβ54, small_constant)
-        solved || return t, solved
-
-        t += dts
+        solved || return solved
 
         # the last starting value is stored in v
         step = i ÷ substeps
@@ -2778,7 +2781,7 @@ end
         end
     end
 
-    return t, solved
+    return solved
 end
 
 @muladd function perform_step_MPLM75(P_tup, d_tup, dt, u_tup, linsolve, stats, αβ,
@@ -2859,9 +2862,9 @@ end
         integrator.stats.nf += 1
 
         # compute initial values 
-        v, _, solved = start_MPLM75(P, d, t, dt, uprev, f, p, small_constant,
-                                    alg.linsolve, integrator.stats;
-                                    substep_exp = alg.substep_level + 1, cache.n_steps)
+        v, solved = start_MPLM75(P, d, t, dt, uprev, f, p, small_constant,
+                                 alg.linsolve, integrator.stats;
+                                 substep_exp = alg.substep_level + 1, cache.n_steps)
         solved || return reject_step!(integrator)
 
         u = v[1]
@@ -3006,13 +3009,13 @@ end
 
         # compute initial values 
         # we use uprev7 as u_step2
-        _, solved = start_MPLM75!(u, uprev7, u_step3, u_step4, u_step5, u_step6,
-                                  vprev,
-                                  vprev2, vprev3, vprev4, vprev5,
-                                  P, P2, P3, P4, P5, d, d2, d3, d4, d5, d_tmp,
-                                  t, dt, σ, f, p, small_constant, linsolve,
-                                  integrator.stats; substep_exp = alg.substep_level + 1,
-                                  cache.n_steps)
+        solved = start_MPLM75!(u, uprev7, u_step3, u_step4, u_step5, u_step6,
+                               vprev,
+                               vprev2, vprev3, vprev4, vprev5,
+                               P, P2, P3, P4, P5, d, d2, d3, d4, d5, d_tmp,
+                               t, dt, σ, f, p, small_constant, linsolve,
+                               integrator.stats; substep_exp = alg.substep_level + 1,
+                               cache.n_steps)
         solved || return reject_step!(integrator)
 
         # reset P
@@ -3108,13 +3111,13 @@ end
     n_nested = min(6, n_substeps)
 
     # substeps 1 - 6
-    v, t, solved = start_MPLM75(P, d, t, dts, uprev, f, p, small_constant, linsolve,
-                                stats; substep_exp, n_steps = n_nested)
-    solved || return start_values, t, solved
+    v, solved = start_MPLM75(P, d, t, dts, uprev, f, p, small_constant, linsolve,
+                             stats; substep_exp, n_steps = n_nested)
+    solved || return start_values, solved
 
     if substeps == 4
         start_values = Base.setindex(start_values, v[4], 1)
-        n_steps == 1 && return start_values, t, solved
+        n_steps == 1 && return start_values, solved
     end
 
     uprev6 = uprev
@@ -3122,23 +3125,23 @@ end
     d6 = d
 
     uprev5 = v[1]
-    P5, d5 = evaluate_pds(f, uprev5, p, t - 5 * dts)
+    P5, d5 = evaluate_pds(f, uprev5, p, t + dts)
     stats.nf += 1
 
     uprev4 = v[2]
-    P4, d4 = evaluate_pds(f, uprev4, p, t - 4 * dts)
+    P4, d4 = evaluate_pds(f, uprev4, p, t + 2 * dts)
     stats.nf += 1
 
     uprev3 = v[3]
-    P3, d3 = evaluate_pds(f, uprev3, p, t - 3 * dts)
+    P3, d3 = evaluate_pds(f, uprev3, p, t + 3 * dts)
     stats.nf += 1
 
     uprev2 = v[4]
-    P2, d2 = evaluate_pds(f, uprev2, p, t - 2 * dts)
+    P2, d2 = evaluate_pds(f, uprev2, p, t + 4 * dts)
     stats.nf += 1
 
     uprev = v[5]
-    P, d = evaluate_pds(f, uprev, p, t - dts)
+    P, d = evaluate_pds(f, uprev, p, t + 5 * dts)
     stats.nf += 1
 
     u = v[6]
@@ -3150,7 +3153,7 @@ end
         P7, P6, P5, P4, P3, P2 = (P6, P5, P4, P3, P2, P)
         d7, d6, d5, d4, d3, d2 = (d6, d5, d4, d3, d2, d)
 
-        P, d = evaluate_pds(f, uprev, p, t)
+        P, d = evaluate_pds(f, uprev, p, t + (i - 1) * dts)
         stats.nf += 1
 
         P_tup = (P, P2, P3, P4, P5, P6, P7)
@@ -3159,16 +3162,14 @@ end
 
         u, solved = perform_step_MPLM75(P_tup, d_tup, dts, u_tup, linsolve, stats, αβ75,
                                         small_constant)
-        solved || return start_values, t, solved
-
-        t += dts
+        solved || return start_values, solved
 
         if i % substeps == 0
             start_values = Base.setindex(start_values, u, i ÷ substeps)
         end
     end
 
-    return start_values, t, solved
+    return start_values, solved
 end
 
 @muladd function start_MPLM106!(tmp, tmp2, tmp3, tmp4, tmp5, tmp6, tmp7, tmp8, v, vprev,
@@ -3192,11 +3193,11 @@ end
     P6 .= P
     !isnothing(d) && (d6 .= d)
 
-    t, solved = start_MPLM75!(tmp, tmp2, tmp3, tmp4, tmp5, v, vprev, vprev2, vprev3,
-                              vprev4, vprev5,
-                              P, P2, P3, P4, P5, d, d2, d3, d4, d5, d_tmp,
-                              t, dts, σ, f, p, small_constant, linsolve, stats;
-                              substep_exp, n_steps = min(6, n_substeps))
+    solved = start_MPLM75!(tmp, tmp2, tmp3, tmp4, tmp5, v, vprev, vprev2, vprev3,
+                           vprev4, vprev5,
+                           P, P2, P3, P4, P5, d, d2, d3, d4, d5, d_tmp,
+                           t, dts, σ, f, p, small_constant, linsolve, stats;
+                           substep_exp, n_steps = min(6, n_substeps))
     solved || return solved
 
     # If n_steps == 1 and substeps == 4, only four substeps are required.
@@ -3208,23 +3209,23 @@ end
     # initialize MPLM75                           
     # vprev6 must be initialized as uprev
     vprev5 .= tmp
-    evaluate_pds!(P5, d5, f, vprev5, p, t - 5 * dts)
+    evaluate_pds!(P5, d5, f, vprev5, p, t + dts)
     stats.nf += 1
 
     vprev4 .= tmp2
-    evaluate_pds!(P4, d4, f, vprev4, p, t - 4 * dts)
+    evaluate_pds!(P4, d4, f, vprev4, p, t + 2 * dts)
     stats.nf += 1
 
     vprev3 .= tmp3
-    evaluate_pds!(P3, d3, f, vprev3, p, t - 3 * dts)
+    evaluate_pds!(P3, d3, f, vprev3, p, t + 3 * dts)
     stats.nf += 1
 
     vprev2 .= tmp4
-    evaluate_pds!(P2, d2, f, vprev2, p, t - 2 * dts)
+    evaluate_pds!(P2, d2, f, vprev2, p, t + 4 * dts)
     stats.nf += 1
 
     vprev .= tmp5
-    evaluate_pds!(P, d, f, vprev, p, t - dts)
+    evaluate_pds!(P, d, f, vprev, p, t + 5 * dts)
     stats.nf += 1
 
     if substeps == 4
@@ -3237,14 +3238,12 @@ end
         shift!(P_tup...)
         shift!(d_tup...)
 
-        evaluate_pds!(P, d, f, vprev, p, t)
+        evaluate_pds!(P, d, f, vprev, p, t + (i - 1) * dts)
         stats.nf += 1
 
         solved = perform_step_MPLM75!(v, P_tup, d_tup, d_tmp, dts, v_tup, σ,
                                       linsolve, stats, αβ75, small_constant)
         solved || return solved
-
-        t += dts
 
         # the last starting value is stored in v
         step = i ÷ substeps
@@ -3345,9 +3344,9 @@ end
         integrator.stats.nf += 1
 
         # compute initial values
-        v, _, solved = start_MPLM106(P, d, t, dt, uprev, f, p, small_constant,
-                                     alg.linsolve, integrator.stats;
-                                     substep_exp = alg.substep_level + 1, cache.n_steps)
+        v, solved = start_MPLM106(P, d, t, dt, uprev, f, p, small_constant,
+                                  alg.linsolve, integrator.stats;
+                                  substep_exp = alg.substep_level + 1, cache.n_steps)
         solved || return reject_step!(integrator)
 
         u = v[1]

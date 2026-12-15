@@ -160,6 +160,18 @@
     end
     prob = ConservativePDSProblem(prod!, ones(2, 1), (0.0, 1.0); p_prototype = P)
     @test_throws "must not alter the sparsity pattern" solve(prob, MPDeC(2))
+
+    # The number of substeps must be representable as `Int`. Larger levels are rejected
+    # without starting a time integration.
+    for MPLM in (MPLM22, MPLM33, MPLM43, MPLM54, MPLM75, MPLM106)
+        n_max = PositiveIntegrators.max_starting_steps(MPLM())
+        max_level = findlast(level -> n_max * big(2)^(level + 1) <= typemax(Int), 1:100)
+        @test MPLM(max_level).substep_level == max_level
+        for level in (max_level + 1, 8 * sizeof(Int) - 1, 8 * sizeof(Int))
+            message = "$(nameof(MPLM)) requires a substep level of at most $max_level"
+            @test_throws message MPLM(level)
+        end
+    end
 end
 
 # Here we check that algorithms which accept input parameters return constants
@@ -2697,6 +2709,35 @@ end
     end
 end
 
+@testitem "Starting procedure of higher-order MPLM schemes" setup=[Imports, TestHelpers] tags=[:solvers_part3] begin
+    # u'(t) = -u(t) has the analytic solution u(t) = exp(-t) * u(0). The values computed by
+    # the starting procedure are only third-order accurate as dt tends to zero. Thus, the
+    # schemes have their full order only for time step sizes depending on `substep_level`.
+    P(u, p, t) = zero(SMatrix{2, 2, eltype(u)})
+    D(u, p, t) = u
+    function P!(P, u, p, t)
+        fill!(P, zero(eltype(P)))
+        return nothing
+    end
+    D!(D, u, p, t) = (D .= u; nothing)
+    u0 = [Double64(1), Double64(2)]
+    tspan = (Double64(0), Double64(1) / 64)
+    analytic(u0, p, t) = exp(-t) * u0
+    probs = (PDSProblem(P, D, SVector{2}(u0), tspan; analytic),
+             PDSProblem(P!, D!, u0, tspan; analytic))
+
+    @testset "$MPLM, $i" for MPLM in (MPLM54, MPLM75, MPLM106),
+                             (i, prob) in enumerate(probs)
+
+        order = PositiveIntegrators.alg_order(MPLM())
+        dts = 0.5 .^ (13:16)
+        eoc(level) = experimental_orders_of_convergence(prob, MPLM(level), dts)
+        @test check_order(eoc(3), order; atol = 0.1)
+        # reduced order
+        @test sum(eoc(1)) / (length(dts) - 1) < order - 0.5
+    end
+end
+
 @testitem "Convergence of higher order schemes (nonautonomous)" setup=[Imports, TestHelpers] tags=[:solvers_part3] begin
     prod! = (P, u, p, t) -> begin
         fill!(P, zero(eltype(P)))
@@ -3419,6 +3460,44 @@ end
     @test integrator.t == 0.49997f0
     @test integrator.cache.step == 2
 
+    # A time step size close to the spacing of the floating-point numbers at t. The last
+    # step is shortened by a few units in the last place, which are a large part of dt.
+    function P!(P, u, p, t)
+        fill!(P, zero(eltype(P)))
+        P[1, 1] = one(eltype(P))
+        return nothing
+    end
+    D!(D, u, p, t) = (fill!(D, zero(eltype(D))); nothing)
+    t0 = 10_000.0f0
+    ulp = eps(t0)
+    dt = 128 * ulp
+    @testset "Large time, $alg, $n_ulp" for alg in algs, n_ulp in (2, 8, 24)
+        tspan = (t0, t0 + 12 * dt - n_ulp * ulp)
+        for prob in (PDSProblem(P, D, [1.0f0, 1.0f0], tspan),
+                     PDSProblem(P!, D!, [1.0f0, 1.0f0], tspan))
+            integrator = init(prob, alg; dt, adaptive = false)
+            SciMLBase.solve!(integrator)
+            @test integrator.stats.naccept == 12
+            @test integrator.cache.step == 2
+            @test integrator.u[1]≈1 + (tspan[2] - t0) atol=8 * eps(2.0f0)
+        end
+    end
+
+    # OrdinaryDiffEqCore.jl extends a step to a `tstop` if the distance is at most 100 units
+    # in the last place. The history is not equidistant afterward.
+    @testset "Extended step, $alg" for alg in algs
+        prob = PDSProblem(P, D, [1.0f0, 1.0f0], (t0, t0 + 20 * dt))
+        integrator = init(prob, alg; dt, adaptive = false,
+                          tstops = [t0 + 12 * dt + 60 * ulp])
+        for _ in 1:12
+            SciMLBase.step!(integrator)
+        end
+        @test integrator.t == t0 + 12 * dt + 60 * ulp
+        @test integrator.cache.step > PositiveIntegrators.max_starting_steps(alg)
+        SciMLBase.step!(integrator)
+        @test integrator.cache.step == 2
+    end
+
     # Rounding errors accumulated in t do not trigger a restart in the last step
     prob = PDSProblem(P, D, [1.0, 1.0], (0.0, 1000.0))
     integrator = init(prob, MPLM22(); dt = 0.1, adaptive = false, save_everystep = false)
@@ -3474,6 +3553,46 @@ end
         sol = solve(SciMLBase.remake(prob; tspan = (0.0, 1.0)), MPLM(level); dt = 0.03)
         @test SciMLBase.successful_retcode(sol)
         @test maximum(times) < 1
+    end
+
+    # The substeps are close to the spacing of the floating-point numbers.
+    @testset "Shifted Float32 time span, $MPLM, $level, $i" for MPLM in schemes,
+                                                                level in 1:2,
+                                                                (i, prob) in enumerate(probs)
+
+        t0 = 10_000.0f0
+        ulp = eps(t0)
+        for n_ulp in 1:20, nsteps in 1:3
+            empty!(times)
+            t_end = t0 + nsteps * n_ulp * ulp
+            sol = solve(SciMLBase.remake(prob; u0 = Float32.(u0), tspan = (t0, t_end)),
+                        MPLM(level); dt = n_ulp * ulp)
+            @test SciMLBase.successful_retcode(sol)
+            @test last(sol.t) == t_end
+            @test all(t -> t0 <= t <= t_end, times)
+        end
+    end
+
+    # The final time is slightly less than two steps away. The difference is larger than the
+    # last substep.
+    @testset "Small substeps, $i" for (i, prob) in enumerate(probs)
+        empty!(times)
+        sol = solve(SciMLBase.remake(prob; u0 = Float32.(u0), tspan = (0.0f0, 1.0f0)),
+                    MPLM33(11); dt = 0.50008f0)
+        @test SciMLBase.successful_retcode(sol)
+        @test maximum(times) <= 1
+    end
+
+    @testset "Backward in time, $MPLM, $i" for MPLM in schemes,
+                                               (i, prob) in enumerate(probs)
+
+        for nsteps in 1:10
+            empty!(times)
+            t_end = 2 - nsteps * 0.0625
+            sol = solve(SciMLBase.remake(prob; tspan = (2.0, t_end)), MPLM(); dt = -0.0625)
+            @test last(sol.t) == t_end
+            @test minimum(times) > t_end
+        end
     end
 
     @testset "Discontinuity, $MPLM, $i" for MPLM in schemes, (i, prob) in enumerate(probs)
