@@ -57,7 +57,7 @@ end
     @test get_numsteps_SanduProjection(cb) > 0
 end
 
-@testitem "Sandu projection reference solution" setup=[Imports, TestHelpers] begin
+@testitem "Sandu projection reference solution" setup=[Imports, TestHelpers] tags=[:misc] begin
     # For a single linear invariant sum(z) = b and the diagonal weights g, the
     # KKT conditions of the quadratic program give z = max.(u .+ λ ./ g, eps),
     # where λ is the root of the monotone function sum(z(λ)) - b.
@@ -142,7 +142,7 @@ end
     end
 end
 
-@testitem "Sandu projection KKT conditions" setup=[Imports, TestHelpers] begin
+@testitem "Sandu projection KKT conditions" setup=[Imports, TestHelpers] tags=[:misc] begin
     using Random: Xoshiro
 
     # Check the KKT conditions of
