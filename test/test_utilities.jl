@@ -159,7 +159,7 @@ end
     end
 end
 
-@testitem "work-precision fixed with keyword arguments" setup=[Imports, TestHelpers] begin
+@testitem "work-precision fixed with keyword arguments" setup=[Imports, TestHelpers] tags=[:misc] begin
     # The explicit Euler method produces negative values for these step sizes, which
     # are avoided by a SanduProjection passed to solve via the keyword arguments.
     prob = prob_pds_linmod
