@@ -90,9 +90,11 @@ makedocs(modules = [PositiveIntegrators],
              ],
              "Benchmarks" => [
                  "Experimental order of convergence" => "convergence.md",
+                 "Experimental numerical stability" => "stability.md",
                  "NPZD model" => "npzd_model_benchmark.md",
                  "Robertson problem" => "robertson_benchmark.md",
                  "Stratospheric reaction problem" => "stratospheric_reaction_benchmark.md",
+                 "Spatially heterogeneous diffusion equation" => "diffusion_benchmark.md",
                  "HIRES problem" => "hires_benchmark.md"
              ],
              "Troubleshooting, FAQ" => "faq.md",

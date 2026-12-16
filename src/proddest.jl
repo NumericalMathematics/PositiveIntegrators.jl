@@ -369,18 +369,29 @@ end
 function remake_prototypes(PD::PDSFunction{iip}, T) where {iip}
     p_prototype = similar_prototype(PD.p_prototype, T)
     d_prototype = similar_prototype(PD.d_prototype, T)
-    # A user-supplied `std_rhs` is kept; the default one is rebuilt from the
-    # new prototypes by the constructor.
-    std_rhs = PD.std_rhs isa PDSStdRHS ? nothing : PD.std_rhs
+    # A user-supplied `std_rhs` is kept except for its `jac_prototype`; the default
+    # one is rebuilt from the new prototypes by the constructor.
+    std_rhs = PD.std_rhs isa PDSStdRHS ? nothing : remake_std_rhs(PD.std_rhs, T)
     return PDSFunction{iip, FullSpecialize}(PD.p, PD.d; p_prototype, d_prototype,
                                             PD.analytic, std_rhs, PD.linear_invariants)
 end
 
 function remake_prototypes(PD::ConservativePDSFunction{iip}, T) where {iip}
     p_prototype = similar_prototype(PD.p_prototype, T)
-    std_rhs = PD.std_rhs isa ConservativePDSStdRHS ? nothing : PD.std_rhs
+    std_rhs = PD.std_rhs isa ConservativePDSStdRHS ? nothing :
+              remake_std_rhs(PD.std_rhs, T)
     return ConservativePDSFunction{iip, FullSpecialize}(PD.p; p_prototype, PD.analytic,
                                                         std_rhs, PD.linear_invariants)
+end
+
+# The `jac_prototype` of an `ODEFunction` stores Jacobians, so it needs the new
+# element type, too. DiffEqBase.jl converts it only if it is a field of the function
+# of the problem, which is not the case for PDS functions.
+remake_std_rhs(std_rhs, T) = std_rhs
+function remake_std_rhs(std_rhs::ODEFunction, T)
+    std_rhs.jac_prototype isa AbstractArray || return std_rhs
+    jac_prototype = similar_prototype(std_rhs.jac_prototype, T)
+    return SciMLBase.remake(std_rhs; jac_prototype)
 end
 
 similar_prototype(::Nothing, T) = nothing

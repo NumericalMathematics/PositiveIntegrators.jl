@@ -7,7 +7,7 @@ If the ODE solver computes a negative approximation at any time step, the projec
 
 ## Solution of the ODE system
 
-As an example we want to the solve the NPZD problem [`prob_pds_npzd`](@ref), which is an ODE system in which negative approximations quickly lead to unacceptable solutions. First, we solve the problem without Sandu projection and select `ROS2` form [`OrdinaryDiffEq.jl`](https://docs.sciml.ai/OrdinaryDiffEq/stable/) as ODE solver.
+As an example we want to the solve the NPZD problem [`prob_pds_npzd`](@ref), which is an ODE system in which negative approximations quickly lead to unacceptable solutions. First, we solve the problem without Sandu projection and select `ROS2` form [OrdinaryDiffEq.jl](https://docs.sciml.ai/OrdinaryDiffEq/stable/) as ODE solver.
 
 ```@example Sandu_NPZD
 using PositiveIntegrators

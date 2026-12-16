@@ -172,7 +172,7 @@ plot!(x, last(sol_sparse.u); label = "u")
 The sparse matrices used in this case have a very special structure
 since they are in fact tridiagonal matrices. Thus, we can also use
 the special matrix type `Tridiagonal` from the standard library
-`LinearAlgebra`.
+LinearAlgebra.jl.
 
 ```@example HeatEquationDirichlet
 using LinearAlgebra

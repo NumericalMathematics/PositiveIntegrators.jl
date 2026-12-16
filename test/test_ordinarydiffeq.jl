@@ -564,6 +564,44 @@ end
         t = range(prob.tspan..., length = 10_000)
         @test sol.(t) ≈ sol2.(t) ≈ sol3.(t)
     end
+
+    # SACEIRQD problem
+    prob = prob_pds_saceirqd
+    algs = (ImplicitEuler(), Tsit5(), Rosenbrock23(), SDIRK2(), TRBDF2())
+    @testset "$alg" for alg in algs
+        dt = (last(prob.tspan) - first(prob.tspan)) / 1e4
+        sol = solve(prob, alg; dt, abstol, reltol) # use explicit f
+        sol2 = solve(ConservativePDSProblem(prob.f.p, prob.u0, prob.tspan, prob.p), alg;
+                     dt, abstol, reltol) # use p and d to compute f
+        sol3 = solve(ODEProblem(prob.f.std_rhs, prob.u0, prob.tspan, prob.p), alg;
+                     dt, abstol, reltol) # use f to create ODEProblem
+        t = range(prob.tspan..., length = 10_000)
+        @test sol.(t) ≈ sol2.(t) ≈ sol3.(t)
+    end
+
+    # Diffusion problem
+    prob = prob_pds_diffusion
+    algs = (Rosenbrock23(), TRBDF2())
+    @testset "$alg" for alg in algs
+        dt = (last(prob.tspan) - first(prob.tspan)) / 1e4
+        sol = solve(prob, alg; dt, abstol, reltol) # use explicit f
+        sol2 = solve(ConservativePDSProblem(prob.f.p, prob.u0, prob.tspan, prob.p;
+                                            p_prototype = prob.f.p_prototype), alg;
+                     dt, abstol, reltol) # use p and d to compute f
+        sol3 = solve(ODEProblem(prob.f.std_rhs, prob.u0, prob.tspan, prob.p), alg;
+                     dt, abstol, reltol) # use f to create ODEProblem
+        t = range(prob.tspan..., length = 100)
+        @test sol.(t) ≈ sol2.(t) ≈ sol3.(t)
+
+        # The `jac_prototype` of `std_rhs` is converted to dual numbers. The problem is
+        # linear, so the derivative with respect to a scaling of u0 is known.
+        function objective(x)
+            sol = solve(SciMLBase.remake(prob; u0 = x .* prob.u0), alg; dt = 1.0,
+                        adaptive = false)
+            return sum(abs2, sol.u[end])
+        end
+        @test ForwardDiff.derivative(objective, 1.0) ≈ 2 * objective(1.0)
+    end
 end
 
 @testitem "getproperty and SciML metadata delegation" setup=[Imports, TestHelpers] tags=[:misc] begin

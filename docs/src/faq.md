@@ -147,7 +147,7 @@ t12 = @belapsed solve($prob1, $alg2; save_everystep = false)
 (t11, t12)
 ```
 In this configuration, `ROS2()` performs significantly worse than `MPRK22(1.0)`.
-One reason is that the ODE right-hand side, necessary for standard solvers, must be constructed implicitly by summing over the production matrix elements. Another reason is that this implicit right-hand side is used for automatic differentiation (`ForwardDiff`).
+One reason is that the ODE right-hand side, necessary for standard solvers, must be constructed implicitly by summing over the production matrix elements. Another reason is that this implicit right-hand side is used for automatic differentiation (ForwardDiff.jl).
 
 A first step to increase the performance of `ROS2()` is to provide the ODE right-hand side explicitly.
 

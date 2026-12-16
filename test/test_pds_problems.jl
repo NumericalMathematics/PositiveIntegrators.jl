@@ -314,6 +314,25 @@ end
         @test sol.u == sol_new.u
     end
 
+    # The `jac_prototype` of an `ODEFunction` passed as `std_rhs` is converted, too
+    f!(du, u, p, t) = (du[1] = u[2] - p * u[1]; du[2] = -du[1]; nothing)
+    std_rhs = SciMLBase.ODEFunction(f!; jac_prototype = sparse([1.0 1.0; 1.0 1.0]))
+    @testset "jac_prototype $i" for (i, prob) in enumerate((ConservativePDSProblem(P_ip!,
+                                                                                   u0,
+                                                                                   tspan,
+                                                                                   5.0;
+                                                                                   std_rhs),
+                                                            PDSProblem(P_ip!, D_ip!, u0,
+                                                                       tspan, 5.0;
+                                                                       std_rhs)))
+        prob_remade = SciMLBase.remake(prob; u0 = u0_d64, tspan = tspan_d64)
+        @test prob_remade.f.jac_prototype isa SparseMatrixCSC{Double64}
+        @test findnz(prob_remade.f.jac_prototype)[1:2] ==
+              findnz(std_rhs.jac_prototype)[1:2]
+        @test prob_remade.f.std_rhs.f === std_rhs.f
+        @test prob.f.std_rhs === std_rhs
+    end
+
     # Sparse prototypes keep their sparsity pattern
     p_prototype = sparse([0.0 1.0; 1.0 0.0])
     p_prototype_d64 = Double64.(p_prototype)
@@ -477,4 +496,11 @@ end
     dt = 1e-3
     sol = solve(prob, Rosenbrock23(); dt)
     @test prob.f.linear_invariants * prob.u0 ≈ prob.f.linear_invariants * sol.u[end]
+
+    # SACEIRQD problem and diffusion problem
+    @testset "$i" for (i, prob) in enumerate((prob_pds_saceirqd, prob_pds_diffusion))
+        dt = (last(prob.tspan) - first(prob.tspan)) / 1e4
+        sol = solve(prob, Rosenbrock23(); dt)
+        @test prob.f.linear_invariants * prob.u0 ≈ prob.f.linear_invariants * sol.u[end]
+    end
 end
