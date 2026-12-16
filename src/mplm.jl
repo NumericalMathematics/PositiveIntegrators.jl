@@ -76,6 +76,9 @@ isfsal(::MPLM22) = false
 isdtchangeable(::MPLM22) = true
 ismultistep(::MPLM22) = true
 
+# `dt_history` and `t_next` of all MPLM caches have the type of the time `t`. The argument
+# `dt` of `alg_cache` can have another type, since some versions of OrdinaryDiffEqCore.jl
+# pass the value set by the user.
 @cache mutable struct MPLM22oopCache{uType, T, tType} <: OrdinaryDiffEqConstantCache
     uprev2::uType
     step::Int
@@ -130,7 +133,7 @@ function alg_cache(alg::MPLM22, u, rate_prototype, ::Type{uEltypeNoUnits},
     if !(f isa PDSFunction || f isa ConservativePDSFunction)
         throw(ArgumentError("MPLM22 can only be applied to production-destruction systems"))
     end
-    MPLM22oopCache(u, 1, alg.small_constant_function(T), dt, t, 0, 1)
+    MPLM22oopCache(u, 1, alg.small_constant_function(T), oftype(t, dt), t, 0, 1)
 end
 
 # In-place
@@ -157,7 +160,7 @@ function alg_cache(alg::MPLM22, u, rate_prototype, ::Type{uEltypeNoUnits},
                         assumptions = LinearSolve.OperatorAssumptions(true))
 
         MPLM22Cache(uprev2, step, small_constant, tmp, P, A, nothing, σ,
-                    linsolve, dt, t, 0, 1)
+                    linsolve, oftype(t, dt), t, 0, 1)
     elseif f isa PDSFunction
         linprob = LinearProblem(A, _vec(tmp))
         linsolve = init(linprob, linsolve_algorithm(alg.linsolve, linprob.A),
@@ -168,7 +171,7 @@ function alg_cache(alg::MPLM22, u, rate_prototype, ::Type{uEltypeNoUnits},
         MPLM22Cache(uprev2, step, small_constant, tmp, P, A,
                     similar(u), # D
                     σ,
-                    linsolve, dt, t, 0, 1)
+                    linsolve, oftype(t, dt), t, 0, 1)
     else
         throw(ArgumentError("MPLM22 can only be applied to production-destruction systems"))
     end
@@ -291,7 +294,8 @@ function alg_cache(alg::MPLM33, u, rate_prototype, ::Type{uEltypeNoUnits},
     # in `stats.nf`.
     P, d = evaluate_pds(f, u, p, t)
 
-    MPLM33oopCache(u, u, P, P, d, d, αβ, 1, alg.small_constant_function(T), dt, t, 0, 1)
+    MPLM33oopCache(u, u, P, P, d, d, αβ, 1, alg.small_constant_function(T), oftype(t, dt),
+                   t, 0, 1)
 end
 
 @cache mutable struct MPLM33Cache{uType, dType, T, PType, F, TabType, tType} <:
@@ -348,7 +352,7 @@ function alg_cache(alg::MPLM33, u, rate_prototype, ::Type{uEltypeNoUnits},
 
         MPLM33Cache(uprev2, uprev3, v, step, small_constant, b, P, P2, P3,
                     A, nothing, nothing, nothing, σ,
-                    linsolve, αβ, dt, t, 0, 1)
+                    linsolve, αβ, oftype(t, dt), t, 0, 1)
     elseif f isa PDSFunction
         linprob = LinearProblem(A, _vec(b))
         linsolve = init(linprob, linsolve_algorithm(alg.linsolve, linprob.A),
@@ -359,7 +363,7 @@ function alg_cache(alg::MPLM33, u, rate_prototype, ::Type{uEltypeNoUnits},
         MPLM33Cache(uprev2, uprev3, v, step, small_constant, b, P, P2, P3,
                     A,
                     similar(u), similar(u), similar(u),
-                    σ, linsolve, αβ, dt, t, 0, 1)
+                    σ, linsolve, αβ, oftype(t, dt), t, 0, 1)
     else
         throw(ArgumentError("MPLM33 can only be applied to production-destruction systems"))
     end
@@ -517,7 +521,7 @@ function alg_cache(alg::MPLM43, u, rate_prototype, ::Type{uEltypeNoUnits},
 
     αβ = get_constant_parameters(alg, T)
     MPLM43oopCache(u, u, u, P, P, P, d, d, d, αβ, 1,
-                   alg.small_constant_function(T), dt, t, 0, 1)
+                   alg.small_constant_function(T), oftype(t, dt), t, 0, 1)
 end
 
 function alg_cache(alg::MPLM43, u, rate_prototype, ::Type{uEltypeNoUnits},
@@ -554,7 +558,7 @@ function alg_cache(alg::MPLM43, u, rate_prototype, ::Type{uEltypeNoUnits},
         MPLM43Cache(uprev2, uprev3, uprev4, u_step2, u_step3, step,
                     small_constant, b, P, P2, P3, P4,
                     A, nothing, nothing, nothing, nothing, σ,
-                    linsolve, αβ, dt, t, 0, 1)
+                    linsolve, αβ, oftype(t, dt), t, 0, 1)
     elseif f isa PDSFunction
         linprob = LinearProblem(A, _vec(b))
         linsolve = init(linprob, linsolve_algorithm(alg.linsolve, linprob.A),
@@ -566,7 +570,7 @@ function alg_cache(alg::MPLM43, u, rate_prototype, ::Type{uEltypeNoUnits},
                     small_constant, b, P, P2, P3, P4,
                     A,
                     similar(u), similar(u), similar(u), similar(u),
-                    σ, linsolve, αβ, dt, t, 0, 1)
+                    σ, linsolve, αβ, oftype(t, dt), t, 0, 1)
     else
         throw(ArgumentError("MPLM43 can only be applied to production-destruction systems"))
     end
@@ -737,7 +741,7 @@ function alg_cache(alg::MPLM54, u, rate_prototype, ::Type{uEltypeNoUnits},
     αβ = get_constant_parameters(alg, T)
 
     MPLM54oopCache(u, u, u, u, P, P, P, P, d, d, d, d, αβ, 1,
-                   alg.small_constant_function(T), dt, t, 0, 1)
+                   alg.small_constant_function(T), oftype(t, dt), t, 0, 1)
 end
 
 function alg_cache(alg::MPLM54, u, rate_prototype, ::Type{uEltypeNoUnits},
@@ -778,7 +782,7 @@ function alg_cache(alg::MPLM54, u, rate_prototype, ::Type{uEltypeNoUnits},
                     step,
                     small_constant, b, P, P2, P3, P4, P5,
                     A, nothing, nothing, nothing, nothing, nothing, nothing, σ,
-                    linsolve, αβ, dt, t, 0, 1)
+                    linsolve, αβ, oftype(t, dt), t, 0, 1)
     elseif f isa PDSFunction
         linprob = LinearProblem(A, _vec(b))
         linsolve = init(linprob, linsolve_algorithm(alg.linsolve, linprob.A),
@@ -791,7 +795,7 @@ function alg_cache(alg::MPLM54, u, rate_prototype, ::Type{uEltypeNoUnits},
                     small_constant, b, P, P2, P3, P4, P5,
                     A,
                     similar(u), similar(u), similar(u), similar(u), similar(u), similar(u),
-                    σ, linsolve, αβ, dt, t, 0, 1)
+                    σ, linsolve, αβ, oftype(t, dt), t, 0, 1)
     else
         throw(ArgumentError("MPLM54 can only be applied to production-destruction systems"))
     end
@@ -976,7 +980,8 @@ function alg_cache(alg::MPLM75, u, rate_prototype, ::Type{uEltypeNoUnits},
 
     αβ = get_constant_parameters(alg, T)
     MPLM75oopCache(u, u, u, u, u, u, P, P, P, P, P, P,
-                   d, d, d, d, d, d, αβ, 1, alg.small_constant_function(T), dt, t, 0, 1)
+                   d, d, d, d, d, d, αβ, 1, alg.small_constant_function(T), oftype(t, dt),
+                   t, 0, 1)
 end
 
 function alg_cache(alg::MPLM75, u, rate_prototype, ::Type{uEltypeNoUnits},
@@ -1023,7 +1028,7 @@ function alg_cache(alg::MPLM75, u, rate_prototype, ::Type{uEltypeNoUnits},
                     small_constant, b, P, P2, P3, P4, P5, P6, P7,
                     A, nothing, nothing, nothing, nothing, nothing, nothing, nothing,
                     nothing, σ,
-                    linsolve, αβ, dt, t, 0, 1)
+                    linsolve, αβ, oftype(t, dt), t, 0, 1)
     elseif f isa PDSFunction
         linprob = LinearProblem(A, _vec(b))
         linsolve = init(linprob, linsolve_algorithm(alg.linsolve, linprob.A),
@@ -1038,7 +1043,7 @@ function alg_cache(alg::MPLM75, u, rate_prototype, ::Type{uEltypeNoUnits},
                     A,
                     similar(u), similar(u), similar(u), similar(u), similar(u), similar(u),
                     similar(u), similar(u),
-                    σ, linsolve, αβ, dt, t, 0, 1)
+                    σ, linsolve, αβ, oftype(t, dt), t, 0, 1)
     else
         throw(ArgumentError("MPLM75 can only be applied to production-destruction systems"))
     end
@@ -1243,7 +1248,7 @@ function alg_cache(alg::MPLM106, u, rate_prototype, ::Type{uEltypeNoUnits},
     MPLM106oopCache(u, u, u, u, u, u, u, u, u,
                     P, P, P, P, P, P, P, P, P,
                     d, d, d, d, d, d, d, d, d,
-                    αβ, 1, alg.small_constant_function(T), dt, t, 0, 1)
+                    αβ, 1, alg.small_constant_function(T), oftype(t, dt), t, 0, 1)
 end
 
 function alg_cache(alg::MPLM106, u, rate_prototype, ::Type{uEltypeNoUnits},
@@ -1299,7 +1304,7 @@ function alg_cache(alg::MPLM106, u, rate_prototype, ::Type{uEltypeNoUnits},
                      small_constant, b, P, P2, P3, P4, P5, P6, P7, P8, P9, P10,
                      A, nothing, nothing, nothing, nothing, nothing, nothing, nothing,
                      nothing, nothing, nothing, nothing,
-                     σ, linsolve, αβ, dt, t, 0, 1)
+                     σ, linsolve, αβ, oftype(t, dt), t, 0, 1)
     elseif f isa PDSFunction
         linprob = LinearProblem(A, _vec(b))
         linsolve = init(linprob, linsolve_algorithm(alg.linsolve, linprob.A),
@@ -1314,7 +1319,7 @@ function alg_cache(alg::MPLM106, u, rate_prototype, ::Type{uEltypeNoUnits},
                      A,
                      similar(u), similar(u), similar(u), similar(u), similar(u), similar(u),
                      similar(u), similar(u), similar(u), similar(u), similar(u),
-                     σ, linsolve, αβ, dt, t, 0, 1)
+                     σ, linsolve, αβ, oftype(t, dt), t, 0, 1)
     else
         throw(ArgumentError("MPLM106 can only be applied to production-destruction systems"))
     end
