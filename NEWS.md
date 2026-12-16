@@ -41,6 +41,9 @@ for human readability.
 - All schemes can be used with dual numbers of ForwardDiff.jl. Previously, most
   schemes threw a `MethodError`, and in-place schemes returned wrong solutions
   for dual numbers.
+- `remake` with a new element type of `u0` also converts the `jac_prototype` of an
+  `ODEFunction` passed as `std_rhs`, so that such problems can be differentiated
+  with ForwardDiff.jl using implicit standard solvers.
 - All schemes solve their linear systems for the Patankar weights `u ./ σ` with
   column scaling. This avoids overflow for tiny Patankar weight denominators `σ`
   and makes sparse LU factorizations accurate. For dense, `Tridiagonal`, and
@@ -54,6 +57,10 @@ for human readability.
 - MPDeC methods of Öffner and Torlo
 - MPRKO22 methods of Ávila et al.
 - HIRES test problem `prob_pds_hires`
+- MPLM methods `MPLM22`, `MPLM33`, `MPLM43`, `MPLM54`, `MPLM75`, and `MPLM106` of
+  Izzo et al.
+- COVID-19 test problem `prob_pds_saceirqd` and test problem `prob_pds_diffusion` for
+  a diffusion equation with spatially varying diffusion coefficient
 - Fourth-order MPRK method `MPRK104` of Izgin, Ketcheson, and Meister
 
 ## Changes when updating to v0.2 from v0.1.x
