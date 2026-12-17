@@ -60,6 +60,7 @@ export MPRKO22
 export SSPMPRK22, SSPMPRK43
 export MPDeC
 export MPLM22, MPLM33, MPLM43, MPLM54, MPLM75, MPLM106
+export SSPMPLM32
 
 export prob_pds_linmod, prob_pds_linmod_inplace, prob_pds_nonlinmod,
        prob_pds_robertson, prob_pds_brusselator, prob_pds_sir,
@@ -104,6 +105,9 @@ include("mpdec.jl")
 
 # MPLM methods
 include("mplm.jl")
+
+# MPLM methods based on SSP linear multistep methods (SSPMPLM)
+include("sspmplm.jl")
 
 # interpolation for dense output
 include("interpolation.jl")

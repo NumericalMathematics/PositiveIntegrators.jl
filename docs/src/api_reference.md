@@ -49,6 +49,7 @@ MPLM43
 MPLM54
 MPLM75
 MPLM106
+SSPMPLM32
 ```
 
 ## Callbacks

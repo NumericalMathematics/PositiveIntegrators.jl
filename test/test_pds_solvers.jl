@@ -154,6 +154,11 @@
     @test_throws "MPLM106 requires a positive integer for the substep level" solve(prob_pds_linmod,
                                                                                    MPLM106(-1),
                                                                                    dt = 0.1)
+    for prob in (prob_ip, prob_oop)
+        @test_throws "SSPMPLM32 can only be applied to production-destruction systems" solve(prob,
+                                                                                             SSPMPLM32(),
+                                                                                             dt = 0.1)
+    end
     P = spdiagm(1 => [1.0])
     function prod!(P, u, p, t)
         P[2, 1] = one(eltype(P))
@@ -186,8 +191,8 @@ end
             MPRK43I(0.5, 0.75), MPRK43II(0.5), MPRK43II(2.0 / 3.0),
             SSPMPRK22(0.5, 1.0),
             MPRK22(1), MPRKO22(1, 1 // 2), MPRK43I(1, 1 // 2), MPRK43II(1 // 2),
-            SSPMPRK22(1 // 2, 1),
-            MPLM33(), MPLM43(), MPLM54(), MPLM75(), MPLM106())
+            SSPMPRK22(1 // 2, 1), SSPMPLM32(2.5f0), SSPMPLM32(2.5), SSPMPLM32(5 // 2),
+            MPLM33(), MPLM43(), MPLM54(), MPLM75(), MPLM106(), SSPMPLM32())
     @testset "$i" for (i, alg) in enumerate(algs)
         for T in (Float32, Float64, BigFloat)
             @test eltype(PositiveIntegrators.get_constant_parameters(alg, T)) == T
@@ -224,7 +229,9 @@ end
             (MPRK43I(1, 1 // 2), MPRK43I(big(1.0), big(0.5))),
             (MPRK43II(0.5), MPRK43II(big(0.5))),
             (SSPMPRK22(0.5, 1.0), SSPMPRK22(big(0.5), big(1.0))),
-            (SSPMPRK22(0, 0.75), SSPMPRK22(big(0.0), big(0.75))))
+            (SSPMPRK22(0, 0.75), SSPMPRK22(big(0.0), big(0.75))),
+            (SSPMPLM32(2.5), SSPMPLM32(big(2.5))),
+            (SSPMPLM32(5 // 2), SSPMPLM32(big(2.5))))
     @testset "$T" for T in (Float32, BigFloat)
         u0 = T[0.9, 0.1]
         tspan = (T(0), T(2))
@@ -287,7 +294,7 @@ end
             MPRK43I(0.5f0, 0.75f0), MPRK43II(0.5f0), MPRK43II(2.0f0 / 3.0f0),
             SSPMPRK22(0.5f0, 1.0f0), SSPMPRK43(), MPRK104(), MPDeC(2),
             MPDeC(2, nodes = :lagrange),
-            MPLM22(), MPLM33(), MPLM43(), MPLM54(), MPLM75(), MPLM106())
+            MPLM22(), MPLM33(), MPLM43(), MPLM54(), MPLM75(), MPLM106(), SSPMPLM32())
     @testset "$(nameof(typeof(alg)))" for alg in algs
         sol = solve(prob, alg; dt = 0.1f0, save_everystep = false)
         @test sol.t isa Vector{Float32}
@@ -501,7 +508,8 @@ end
         (; kwargs...) -> MPLM43(; kwargs...),
         (; kwargs...) -> MPLM54(; kwargs...),
         (; kwargs...) -> MPLM75(; kwargs...),
-        (; kwargs...) -> MPLM106(; kwargs...)]
+        (; kwargs...) -> MPLM106(; kwargs...),
+        (; kwargs...) -> SSPMPLM32(; kwargs...)]
     for k in 2:10
         push!(algs, (; kwargs...) -> MPDeC(k; kwargs...),
               (; kwargs...) -> MPDeC(k; nodes = :lagrange, kwargs...))
@@ -537,7 +545,7 @@ end
         MPRK43II(0.5; linsolve), SSPMPRK22(0.5, 1.0; linsolve),
         SSPMPRK43(; linsolve), MPRK104(; linsolve), MPDeC(3; linsolve),
         MPLM22(; linsolve), MPLM33(; linsolve), MPLM43(; linsolve),
-        MPLM54(; linsolve), MPLM75(; linsolve), MPLM106(; linsolve)]
+        MPLM54(; linsolve), MPLM75(; linsolve), MPLM106(; linsolve), SSPMPLM32(; linsolve)]
     probs = [prob_pds_linmod, prob_pds_linmod_inplace,
         prob_pds_linmod_nonconservative, prob_pds_linmod_nonconservative_inplace]
     increase_dt = SciMLBase.DiscreteCallback((u, t, integrator) -> t >= 0.5,
@@ -610,7 +618,7 @@ end
     end
     algs = [MPE(), MPRK22(0.5), MPRK22(1.0), MPRKO22(1.0, 0.75), MPRK43I(1.0, 0.5),
         MPRK43II(0.5), SSPMPRK22(0.5, 1.0), SSPMPRK43(), MPRK104(),
-        MPLM22(), MPLM33(), MPLM43(), MPLM54(), MPLM75(), MPLM106()]
+        MPLM22(), MPLM33(), MPLM43(), MPLM54(), MPLM75(), MPLM106(), SSPMPLM32()]
     for K in 2:10, nodes in (:gausslobatto, :lagrange)
         push!(algs, MPDeC(K; nodes))
     end
@@ -1247,8 +1255,8 @@ end
                                           p)
         end
         # use enough steps to reach the multistep phase of the MPLM schemes
-        dt_alg = alg isa Union{MPLM22, MPLM33, MPLM43, MPLM54, MPLM75, MPLM106} ? dt / 4 :
-                 dt
+        dt_alg = alg isa Union{MPLM22, MPLM33, MPLM43, MPLM54, MPLM75, MPLM106, SSPMPLM32} ?
+                 dt / 4 : dt
         sol = solve(prob, alg; dt = dt_alg, adaptive = false)
         @test SciMLBase.successful_retcode(sol)
         return sol.u[end][2]
@@ -1257,7 +1265,7 @@ end
     algs = (MPE(), MPRK22(0.5), MPRK22(1.0), MPRKO22(1.0, 0.75), MPRK43I(1.0, 0.5),
             MPRK43II(0.5), SSPMPRK22(0.5, 1.0), SSPMPRK43(), MPRK104(), MPDeC(2),
             MPDeC(4),
-            MPLM22(), MPLM33(), MPLM43(), MPLM54(), MPLM75(), MPLM106())
+            MPLM22(), MPLM33(), MPLM43(), MPLM54(), MPLM75(), MPLM106(), SSPMPLM32())
     @testset "$alg, static = $static, inplace = $inplace" for alg in algs,
                                                               (static, inplace) in ((false,
                                                                                      false),
@@ -1338,7 +1346,8 @@ end
                                           p_prototype = sparse(ones(T, 2, 2)))
         end
         # use enough steps to reach the multistep phase of the MPLM schemes
-        dt = alg isa Union{MPLM22, MPLM33, MPLM43, MPLM54, MPLM75, MPLM106} ? 0.0625 : 0.1
+        dt = alg isa Union{MPLM22, MPLM33, MPLM43, MPLM54, MPLM75, MPLM106, SSPMPLM32} ?
+             0.0625 : 0.1
         sol = solve(prob, alg; dt, adaptive = false)
         @test SciMLBase.successful_retcode(sol)
         return Vector(sol.u[end])
@@ -1346,7 +1355,7 @@ end
 
     algs = (MPE(), MPRK22(1.0), MPRKO22(1.0, 0.75), MPRK43I(1.0, 0.5), MPRK43II(0.5),
             SSPMPRK43(), MPRK104(), MPDeC(3),
-            MPLM22(), MPLM33(), MPLM43(), MPLM54(), MPLM75(), MPLM106())
+            MPLM22(), MPLM33(), MPLM43(), MPLM54(), MPLM75(), MPLM106(), SSPMPLM32())
     @testset "$alg, $kind" for alg in algs,
                                kind in (:oop, :static, :dense, :tridiagonal, :sparse)
 
@@ -1519,7 +1528,8 @@ end
     # schemes evaluate them at t > 0 in the starting procedure of the first step.
     @testset "$alg" for (alg, t_end) in ((MPE(), 0.1), (SSPMPRK43(), 0.0),
                                          (MPLM22(), 0.0), (MPLM33(), 0.0), (MPLM43(), 0.0),
-                                         (MPLM54(), 0.0), (MPLM75(), 0.0), (MPLM106(), 0.0))
+                                         (MPLM54(), 0.0), (MPLM75(), 0.0), (MPLM106(), 0.0),
+                                         (SSPMPLM32(), 0.0))
         @testset "$i" for (i, prob) in enumerate(probs)
             sol = solve(prob, alg; dt = 0.1)
             @test sol.retcode == SciMLBase.ReturnCode.ConvergenceFailure
@@ -1583,7 +1593,8 @@ end
                 MPRK43II(0.5; linsolve), SSPMPRK22(0.5, 1.0; linsolve),
                 SSPMPRK43(; linsolve), MPRK104(; linsolve), MPDeC(3; linsolve),
                 MPLM22(; linsolve), MPLM33(; linsolve), MPLM43(; linsolve),
-                MPLM54(; linsolve), MPLM75(; linsolve), MPLM106(; linsolve))
+                MPLM54(; linsolve), MPLM75(; linsolve), MPLM106(; linsolve),
+                SSPMPLM32(; linsolve))
     end
     @testset "nsolve $i" for (i, prob) in enumerate((probs[1:4]..., prob_pds_linmod,
                                                      prob_pds_linmod_inplace))
@@ -1599,7 +1610,7 @@ end
     # The MPLM schemes stop after a failure of any linear solve in the starting procedure
     # or in the multistep phase, and the accepted values are those without the failure.
     @testset "Failure of each solve, $MPLM, $i" for MPLM in (MPLM22, MPLM33, MPLM43, MPLM54,
-                                                             MPLM75, MPLM106),
+                                                             MPLM75, MPLM106, SSPMPLM32),
                                                     (i, prob) in enumerate((prob_pds_linmod_nonconservative,
                                                                             prob_pds_linmod_nonconservative_inplace))
 
@@ -1834,7 +1845,8 @@ end
         MPLM43(),
         MPLM54(),
         MPLM75(),
-        MPLM106()
+        MPLM106(),
+        SSPMPLM32()
     ]
     for k in 2:10
         push!(algs, MPDeC(k), MPDeC(k; nodes = :lagrange))
@@ -2044,7 +2056,7 @@ end
         MPRK43I(1.0, 0.5), MPRK43I(0.5, 0.75),
         MPRK43II(2.0 / 3.0), MPRK43II(0.5),
         SSPMPRK22(0.5, 1.0), SSPMPRK43(), MPRK104(),
-        MPLM22(), MPLM33(), MPLM43(), MPLM54(), MPLM75(), MPLM106()]
+        MPLM22(), MPLM33(), MPLM43(), MPLM54(), MPLM75(), MPLM106(), SSPMPLM32()]
     for k in 2:10
         push!(algs, MPDeC(k), MPDeC(k; nodes = :lagrange))
     end
@@ -2266,7 +2278,7 @@ end
         MPRK43II(2.0 / 3.0), MPRK43II(0.5),
         SSPMPRK22(0.5, 1.0), SSPMPRK43(), MPRK104(),
         MPDeC(3), MPDeC(3; nodes = :lagrange),
-        MPLM22(), MPLM33(), MPLM43(), MPLM54(), MPLM75(), MPLM106()]
+        MPLM22(), MPLM33(), MPLM43(), MPLM54(), MPLM75(), MPLM106(), SSPMPLM32()]
 
     @testset "$alg" for alg in algs
         for prod! in (prod_c!, prod_nc!)
@@ -2374,7 +2386,7 @@ end
         MPRK43I(1.0, 0.5), MPRK43I(0.5, 0.75),
         MPRK43II(2.0 / 3.0), MPRK43II(0.5),
         SSPMPRK22(0.5, 1.0), SSPMPRK43(), MPRK104(),
-        MPLM22(), MPLM33(), MPLM43(), MPLM54(), MPLM75(), MPLM106()]
+        MPLM22(), MPLM33(), MPLM43(), MPLM54(), MPLM75(), MPLM106(), SSPMPLM32()]
     for k in 2:10
         push!(algs, MPDeC(k), MPDeC(k; nodes = :lagrange))
     end
@@ -2408,7 +2420,7 @@ end
 ] tags=[:solvers_part3] begin
     algs = (MPE(), MPRK22(0.5), MPRK22(1.0), MPRK22(2.0), MPRKO22(1.0, 0.75),
             SSPMPRK22(0.5, 1.0),
-            MPDeC(2), MPDeC(2, nodes = :lagrange), MPLM22())
+            MPDeC(2), MPDeC(2, nodes = :lagrange), MPLM22(), SSPMPLM32())
     dts = 0.2 .* 0.5 .^ (6:10)
     problems = (prob_pds_linmod, prob_pds_linmod_array,
                 prob_pds_linmod_mvector, prob_pds_linmod_inplace)
@@ -2529,7 +2541,7 @@ end
             MPDeC(5), MPDeC(5, nodes = :gausslobatto),
             MPDeC(6), MPDeC(6, nodes = :gausslobatto),
             MPDeC(7), MPDeC(7, nodes = :gausslobatto),
-            MPLM22(), MPLM33(), MPLM43(), MPLM54(), MPLM75(), MPLM106())
+            MPLM22(), MPLM33(), MPLM43(), MPLM54(), MPLM75(), MPLM106(), SSPMPLM32())
     dt = 0.5^6
     problems = (prob_pds_linmod, prob_pds_linmod_array,
                 prob_pds_linmod_mvector, prob_pds_linmod_inplace)
@@ -2570,7 +2582,7 @@ end
             MPRK43II(2.0 / 3.0), MPRK43II(0.5), SSPMPRK22(0.5, 1.0), SSPMPRK43(),
             MPRK104(), MPDeC(2), MPDeC(2, nodes = :lagrange), MPDeC(3),
             MPDeC(3, nodes = :lagrange),
-            MPLM22(), MPLM33(), MPLM43())
+            MPLM22(), MPLM33(), MPLM43(), SSPMPLM32())
     @testset "$alg" for alg in algs
         orders = experimental_orders_of_convergence(prob_oop, alg, dts)
         @test check_order(orders, PositiveIntegrators.alg_order(alg), atol = 0.2)
@@ -2618,7 +2630,7 @@ end
             MPRK104(), MPDeC(2), MPDeC(2; nodes = :lagrange), MPDeC(3),
             MPDeC(3; nodes = :lagrange),
             MPDeC(4), MPDeC(4; nodes = :lagrange), MPDeC(5),
-            MPDeC(5; nodes = :lagrange), MPLM22(), MPLM33(), MPLM43())
+            MPDeC(5; nodes = :lagrange), MPLM22(), MPLM33(), MPLM43(), SSPMPLM32())
     @testset "$alg" for alg in algs
         orders = experimental_orders_of_convergence(prob_oop, alg, dts)
         @test check_order(orders, PositiveIntegrators.alg_order(alg), atol = 0.2)
@@ -2834,7 +2846,7 @@ end
             MPRK43I(1.0, 0.5),
             MPRK43I(0.5, 0.75), MPRK43II(0.5), MPRK43II(2.0 / 3.0),
             SSPMPRK22(0.5, 1.0), SSPMPRK43(), MPRK104(),
-            MPLM22(), MPLM33(), MPLM43(), MPLM54(), MPLM75(), MPLM106())
+            MPLM22(), MPLM33(), MPLM43(), MPLM54(), MPLM75(), MPLM106(), SSPMPLM32())
     dt = 0.5^6
     problems = (prob_pds_linmod_nonconservative,
                 prob_pds_linmod_nonconservative_inplace)
@@ -2882,7 +2894,7 @@ end
     algs = [MPE(), MPRK22(0.5), MPRK22(1.0), MPRK22(2.0), MPRKO22(1.0, 0.75),
         MPRK43I(1.0, 0.5), MPRK43I(0.5, 0.75), MPRK43II(0.5),
         MPRK43II(2.0 / 3.0), SSPMPRK22(0.5, 1.0), SSPMPRK43(), MPRK104(),
-        MPLM22(), MPLM33(), MPLM43(), MPLM54(), MPLM75(), MPLM106()]
+        MPLM22(), MPLM33(), MPLM43(), MPLM54(), MPLM75(), MPLM106(), SSPMPLM32()]
     for k in 2:10
         push!(algs, MPDeC(k), MPDeC(k; nodes = :lagrange))
     end
@@ -2934,7 +2946,7 @@ end
     algs = [MPE(), MPRK22(0.5), MPRK22(1.0), MPRK22(2.0), MPRKO22(1.0, 0.75),
         MPRK43I(1.0, 0.5), MPRK43I(0.5, 0.75), MPRK43II(0.5),
         MPRK43II(2.0 / 3.0), SSPMPRK22(0.5, 1.0), SSPMPRK43(), MPRK104(),
-        MPLM22(), MPLM33(), MPLM43(), MPLM54(), MPLM75(), MPLM106()]
+        MPLM22(), MPLM33(), MPLM43(), MPLM54(), MPLM75(), MPLM106(), SSPMPLM32()]
     for k in 2:10
         push!(algs, MPDeC(k), MPDeC(k; nodes = :lagrange))
     end
@@ -2995,7 +3007,7 @@ end
 # Here we check that the implemented schemes can solve the predefined PDS.
 @testitem "PDS problem library (non-adaptive schemes)" setup=[Imports, TestHelpers] tags=[:solvers_part3] begin
     algs = (MPE(), SSPMPRK43(), MPLM22(), MPLM33(), MPLM43(), MPLM54(), MPLM75(),
-            MPLM106())
+            MPLM106(), SSPMPLM32())
     #prob_pds_robertson not included
     probs = (prob_pds_linmod, prob_pds_linmod_inplace, prob_pds_nonlinmod,
              prob_pds_bertolazzi, prob_pds_brusselator,
@@ -3108,7 +3120,8 @@ end
         (; kwargs...) -> MPLM43(; kwargs...),
         (; kwargs...) -> MPLM54(; kwargs...),
         (; kwargs...) -> MPLM75(; kwargs...),
-        (; kwargs...) -> MPLM106(; kwargs...)]
+        (; kwargs...) -> MPLM106(; kwargs...),
+        (; kwargs...) -> SSPMPLM32(; kwargs...)]
     for k in 2:10
         push!(algs, (; kwargs...) -> MPDeC(k; kwargs...),
               (; kwargs...) -> MPDeC(k; nodes = :lagrange, kwargs...))
@@ -3287,7 +3300,7 @@ end
     prob_ip_2 = PDSProblem(P_ip!, d_ip!, u0, tspan)
 
     probs = (prob_oop_1, prob_oop_2, prob_ip_1, prob_ip_2)
-    algs = (MPLM22(), MPLM33(), MPLM43(), MPLM54(), MPLM75(), MPLM106())
+    algs = (MPLM22(), MPLM33(), MPLM43(), MPLM54(), MPLM75(), MPLM106(), SSPMPLM32())
 
     # Test discrete callback triggered after every step
     @testset "DiscreteCallback" begin
@@ -3354,7 +3367,7 @@ end
 
 @testitem "dt change resets cache.step of MPLM integrators" setup=[Imports, TestHelpers] tags=[:solvers_part3] begin
     prob = prob_pds_linmod
-    algs = [MPLM22(), MPLM33(), MPLM43(), MPLM54(), MPLM75(), MPLM106()]
+    algs = [MPLM22(), MPLM33(), MPLM43(), MPLM54(), MPLM75(), MPLM106(), SSPMPLM32()]
 
     for alg in algs
         integrator = SciMLBase.init(prob, alg; dt = 0.1, adaptive = false)
@@ -3389,7 +3402,7 @@ end
     Imports,
     TestHelpers
 ] tags=[:solvers_part3] begin
-    algs = (MPLM22(), MPLM33(), MPLM43(), MPLM54(), MPLM75(), MPLM106())
+    algs = (MPLM22(), MPLM33(), MPLM43(), MPLM54(), MPLM75(), MPLM106(), SSPMPLM32())
     u0 = [0.9, 0.1]
 
     # An event changes the time, so the history cannot be used afterward, even if the
@@ -3434,7 +3447,7 @@ end
 end
 
 @testitem "Detection of dt changes in MPLM schemes" setup=[Imports, TestHelpers] tags=[:solvers_part3] begin
-    algs = (MPLM22(), MPLM33(), MPLM43(), MPLM54(), MPLM75(), MPLM106())
+    algs = (MPLM22(), MPLM33(), MPLM43(), MPLM54(), MPLM75(), MPLM106(), SSPMPLM32())
 
     # All schemes are exact for a constant source if the history is equidistant
     P(u, p, t) = [one(eltype(u)) zero(eltype(u)); zero(eltype(u)) zero(eltype(u))]
@@ -3643,7 +3656,7 @@ end
     # Define or fetch test problem
     probs = [prob_pds_linmod, prob_pds_linmod_inplace]
 
-    algs = [MPLM22(), MPLM33(), MPLM43(), MPLM54(), MPLM75(), MPLM106()]
+    algs = [MPLM22(), MPLM33(), MPLM43(), MPLM54(), MPLM75(), MPLM106(), SSPMPLM32()]
 
     for prob in probs
         for alg in algs
@@ -3698,7 +3711,8 @@ end
                                                                                  tspan),
                   PDSProblem(P, D, u0, tspan) => PDSProblem(P!, D!, u0, tspan))
 
-    @testset "$MPLM" for MPLM in (MPLM22, MPLM33, MPLM43, MPLM54, MPLM75, MPLM106)
+    @testset "$MPLM" for MPLM in (MPLM22, MPLM33, MPLM43, MPLM54, MPLM75, MPLM106,
+                                  SSPMPLM32)
         for prob_pair in prob_pairs
             stats = map((prob_pair.first, prob_pair.second)) do prob
                 linsolve = CountingLinsolve((k, u) -> u)
@@ -3723,5 +3737,82 @@ end
             # out-of-place and in-place versions
             @test stats[1] == stats[2]
         end
+    end
+end
+
+@testitem "SSPMPLM32" setup=[Imports, TestHelpers] tags=[:solvers_part3] begin
+    P(u, p, t) = [0.1*u[2] (1 + t)*u[2]; 5*u[1]*u[2] 0.2]
+    D(u, p, t) = [0.3 * u[1], t * u[2]]
+    P!(Q, u, p, t) = (Q .= P(u, p, t); nothing)
+    D!(d, u, p, t) = (d .= D(u, p, t); nothing)
+    u0 = [0.9, 0.1]
+    dt = 0.1
+    tspan = (0.0, 0.4)
+    probs = (PDSProblem(P, D, u0, tspan), PDSProblem(P!, D!, u0, tspan))
+
+    @test SSPMPLM32().s == 2
+
+    @testset "Comparison with the definition, s = $s" for s in (0, 1, 2, 2.5, 4),
+                                                          prob in probs
+
+        sol = solve(prob, SSPMPLM32(s); dt)
+
+        # MPRK22(1.0) computes the starting values
+        @test sol.u[1:3] == solve(prob, MPRK22(1.0); dt, adaptive = false).u[1:3]
+
+        # The multistep method as defined by Zhu, Huang, and Yang (2024), extended to
+        # nonconservative systems
+        for n in 3:4
+            u, uprev, uprev2 = sol.u[n], sol.u[n - 1], sol.u[n - 2]
+            Pn, dn = P(u, nothing, sol.t[n]), D(u, nothing, sol.t[n])
+            σ = @. u^s * uprev^(3 - 2 * s) * uprev2^(s - 2)
+            unew = sol.u[n + 1]
+            w = unew ./ σ
+            rhs = [Pn[i, i] - dn[i] * w[i] +
+                   sum(Pn[i, j] * w[j] - Pn[j, i] * w[i] for j in 1:2 if j != i)
+                   for i in 1:2]
+            @test unew ≈ 3 / 4 * u + 1 / 4 * uprev2 + 3 / 2 * dt * rhs
+        end
+    end
+
+    # The order does not depend on s. The leading error terms nearly cancel for some values
+    # of s, so that small time step sizes are required to observe the order.
+    @testset "Convergence, s = $s" for s in (0, 1, 2, 2.5)
+        dts = 0.5 .^ (9:13)
+        for prob in (prob_pds_linmod, prob_pds_linmod_inplace,
+                     prob_pds_linmod_nonconservative,
+                     prob_pds_linmod_nonconservative_inplace)
+            orders = experimental_orders_of_convergence(prob, SSPMPLM32(s), dts)
+            @test check_order(orders, 2, atol = 0.2)
+        end
+    end
+
+    # The errors of the method and of the linear interpolation have opposite signs and
+    # similar sizes at some times. Therefore, the orders are fitted by least squares.
+    @testset "Convergence with interpolation, t = $test_time" for test_time in (0.123456789,
+                                                                                1 / pi,
+                                                                                exp(-1),
+                                                                                1.23456789,
+                                                                                1 + 1 / pi,
+                                                                                1 + exp(-1))
+        dts = 0.5 .^ (8:15)
+        for prob in (prob_pds_linmod_nonconservative,
+                     prob_pds_linmod_nonconservative_inplace),
+            only_first_index in (false, true)
+
+            order = experimental_orders_of_convergence(prob, SSPMPLM32(), dts; test_time,
+                                                       only_first_index,
+                                                       use_least_squares = true)
+            @test check_order_leastsquares(order, 2, atol = 0.2)
+        end
+    end
+
+    # The powers u^s would underflow.
+    @testset "Tiny values, s = $s" for s in (2, 2.5)
+        prob = ConservativePDSProblem((u, p, t) -> [0 u[2]; 5*u[1] 0], u0, (0.0, 1.0))
+        prob_tiny = SciMLBase.remake(prob; u0 = 1.0e-200 * u0)
+        sol = solve(prob, SSPMPLM32(s); dt)
+        sol_tiny = solve(prob_tiny, SSPMPLM32(s); dt)
+        @test 1.0e200 * sol_tiny.u[end] ≈ sol.u[end]
     end
 end
