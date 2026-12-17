@@ -1329,6 +1329,10 @@ function initialize!(integrator,
                      cache::Union{MPLM22oopCache, MPLM33oopCache, MPLM43oopCache,
                                   MPLM54oopCache, MPLM75oopCache, MPLM106oopCache,
                                   MPLMMutableCache})
+    initialize_history!(integrator, cache)
+end
+
+function initialize_history!(integrator, cache)
     cache.step = 1
     cache.dt_history = integrator.dt
     cache.t_next = integrator.t
@@ -1519,8 +1523,8 @@ max_starting_steps(::MPLM106) = 9
 # `d_discontinuities`, where the method is restarted anyway. The values computed by the
 # starting procedure do not depend on this number. Other `tstops` do not limit it since the
 # method would have to be restarted at each of them.
-function number_of_starting_steps(integrator)
-    (; t, dt, tdir, opts, alg) = integrator
+function number_of_starting_steps(integrator, alg)
+    (; t, dt, tdir, opts) = integrator
     n_max = max_starting_steps(alg)
 
     # The heaps store times multiplied by `tdir`. There are no `tstops` if the integrator is
@@ -1594,7 +1598,7 @@ function restart_if_needed!(cache, integrator, dt)
     end
 
     if cache.step == 1
-        cache.n_steps = number_of_starting_steps(integrator)
+        cache.n_steps = number_of_starting_steps(integrator, integrator.alg)
     end
 
     cache.t_next = t_next

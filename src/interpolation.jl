@@ -53,7 +53,8 @@ const MPRKCaches = Union{MPEConstantCache, MPECache,
                          MPLM22oopCache, MPLM33oopCache, MPLM43oopCache, MPLM54oopCache,
                          MPLM75oopCache, MPLM106oopCache,
                          MPLM22Cache, MPLM33Cache, MPLM43Cache, MPLM54Cache, MPLM75Cache,
-                         MPLM106Cache}
+                         MPLM106Cache,
+                         SSPMPLM32ConstantCache, SSPMPLM32Cache}
 
 function interp_summary(::Type{cacheType},
                         dense::Bool) where {cacheType <: MPRKCaches}

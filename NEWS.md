@@ -62,6 +62,7 @@ for human readability.
 - COVID-19 test problem `prob_pds_saceirqd` and test problem `prob_pds_diffusion` for
   a diffusion equation with spatially varying diffusion coefficient
 - Fourth-order MPRK method `MPRK104` of Izgin, Ketcheson, and Meister
+- Second-order SSP-based MPLM method `SSPMPLM32` of Zhu, Huang, and Yang
 
 ## Changes when updating to v0.2 from v0.1.x
 
