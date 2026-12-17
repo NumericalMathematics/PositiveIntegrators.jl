@@ -3751,6 +3751,7 @@ end
     probs = (PDSProblem(P, D, u0, tspan), PDSProblem(P!, D!, u0, tspan))
 
     @test SSPMPLM32().s == 2
+    @test PositiveIntegrators.ismultistep(SSPMPLM32())
 
     @testset "Comparison with the definition, s = $s" for s in (0, 1, 2, 2.5, 4),
                                                           prob in probs
@@ -3764,12 +3765,12 @@ end
         # nonconservative systems
         for n in 3:4
             u, uprev, uprev2 = sol.u[n], sol.u[n - 1], sol.u[n - 2]
-            Pn, dn = P(u, nothing, sol.t[n]), D(u, nothing, sol.t[n])
+            Q, d = P(u, nothing, sol.t[n]), D(u, nothing, sol.t[n])
             σ = @. u^s * uprev^(3 - 2 * s) * uprev2^(s - 2)
             unew = sol.u[n + 1]
             w = unew ./ σ
-            rhs = [Pn[i, i] - dn[i] * w[i] +
-                   sum(Pn[i, j] * w[j] - Pn[j, i] * w[i] for j in 1:2 if j != i)
+            rhs = [Q[i, i] - d[i] * w[i] +
+                   sum(Q[i, j] * w[j] - Q[j, i] * w[i] for j in 1:2 if j != i)
                    for i in 1:2]
             @test unew ≈ 3 / 4 * u + 1 / 4 * uprev2 + 3 / 2 * dt * rhs
         end
