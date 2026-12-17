@@ -75,8 +75,8 @@ number_of_starting_steps(integrator, alg::SSPMPLM32) = max_starting_steps(alg)
 
 # Coefficients of
 #   u^{n+1} = α1 u^n + α3 u^{n-2} + β1 dt f(u^n)
-# and the parameter s of the Patankar weight denominators. The value (0, 3/2, 0) given for
-# the coefficients β by Izzo et al. (2025) is a typo, see Zhu, Huang, and Yang (2024).
+# and the parameter s of the Patankar weight denominators. The coefficients are those of
+# Zhu, Huang, and Yang (2024).
 function get_constant_parameters(alg::SSPMPLM32, type)
     α3 = one(type) / 4
     α1 = 1 - α3
