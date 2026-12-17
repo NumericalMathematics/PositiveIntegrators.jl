@@ -1,14 +1,16 @@
 module PositiveIntegrators
 
 # 1. Load dependencies
-using LinearAlgebra: LinearAlgebra, Tridiagonal, I, diag, mul!
+using LinearAlgebra: LinearAlgebra, Tridiagonal, I, diag, mul!, dot, Symmetric,
+                     cholesky!, issuccess, ldiv!
 using Statistics: median
 
 using SparseArrays: SparseArrays, AbstractSparseMatrix, AbstractSparseMatrixCSC,
                     SparseMatrixCSC,
                     issparse, nonzeros, nzrange, rowvals, spdiagm
 using StaticArrays: SVector, SMatrix, StaticArray, StaticMatrix, @SVector, @SMatrix,
-                    MMatrix
+                    MMatrix,
+                    similar_type
 
 using FastBroadcast: @.., Serial
 using MuladdMacro: @muladd
@@ -18,7 +20,7 @@ using Reexport: @reexport
 @reexport using SciMLBase: ODEProblem, init, solve
 
 using SciMLBase: ODEFunction, ODESolution, AbstractODEFunction, NullParameters,
-                 FullSpecialize, isinplace
+                 FullSpecialize, isinplace, DiscreteCallback
 
 # TODO: Check imports and using statements below, reduce if possible
 using OrdinaryDiffEqCore: OrdinaryDiffEqCore, OrdinaryDiffEqAlgorithm
@@ -74,10 +76,7 @@ export work_precision_adaptive, work_precision_adaptive!, work_precision_fixed,
        work_precision_fixed!
 export rel_max_error_overall, rel_max_error_tend, rel_l1_error_tend, rel_l2_error_tend
 
-# implemented in SanduProjectionExt
 export SanduProjection, get_numsteps_SanduProjection
-abstract type SanduProjection end
-function get_numsteps_SanduProjection end
 
 # 3. Load source code
 
@@ -117,5 +116,8 @@ include("PDSProblemLibrary.jl")
 
 # additional auxiliary functions
 include("utilities.jl")
+
+# positive projection of Sandu
+include("sandu_projection.jl")
 
 end # module

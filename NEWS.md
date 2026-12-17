@@ -51,6 +51,18 @@ for human readability.
   results agree with the previous version up to rounding errors. If a system
   matrix has non-finite entries, the step is rejected without calling the linear
   solver; `sol.stats.nsolve` counts only the calls of the linear solver.
+- `SanduProjection` solves its quadratic programs with a specialized semismooth
+  Newton method for the dual problem instead of JuMP.jl and an optimization
+  solver, which makes a projection about 80 to 700 times faster. No optimization
+  package needs to be loaded anymore. Components at the lower bound are now
+  exactly equal to the bound (previously, the interior-point solver returned
+  slightly larger values), so more projections may be performed. The new form is
+  `SanduProjection(AT, b, eps = nothing; ...)`. The previous form
+  `SanduProjection(model, AT, b, ...)` with a JuMP.jl model is deprecated; the
+  model is ignored. The keyword argument `verbose = true` prints the number of
+  Newton iterations of each projection.
+- `SanduProjection` overwrites the state of in-place problems instead of
+  replacing the state array of the integrator.
 
 ### Added
 
@@ -61,6 +73,8 @@ for human readability.
   Izzo et al.
 - COVID-19 test problem `prob_pds_saceirqd` and test problem `prob_pds_diffusion` for
   a diffusion equation with spatially varying diffusion coefficient
+- `work_precision_fixed` and `work_precision_fixed!` pass additional keyword
+  arguments on to `solve`, e.g., a `SanduProjection` as `callback`
 - Fourth-order MPRK method `MPRK104` of Izgin, Ketcheson, and Meister
 - Second-order SSP-based MPLM method `SSPMPLM32` of Zhu, Huang, and Yang
 
