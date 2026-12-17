@@ -208,6 +208,17 @@ end
         check_kkt(ones(1, 5), [1.0], zeros(5), u, g, z; rtol = 1e-12)
     end
 
+    @testset "singular generalized Hessian in the first iteration" begin
+        # z = max.(u, 0) has no free component in the second invariant, so the
+        # generalized Hessian is singular and the Cholesky factorization needs a shift
+        AT = [1.0 1.0 0.0; 0.0 0.0 1.0]
+        b = [2.0, 0.5]
+        u = [1.0, 1.0, -1.0]
+        z, g = project(AT, b, 0.0, u)
+        @test z ≈ [1.0, 1.0, 0.5]
+        check_kkt(AT, b, zeros(3), u, g, z; rtol = 1e-12)
+    end
+
     @testset "prob_pds_stratreac, large negative components" begin
         # state of Rosenbrock23() with dt = 2880 for prob_pds_stratreac; the free
         # component z_6 ≈ 1.1e9 is computed from u_6 ≈ 1.2e11 with cancellation
