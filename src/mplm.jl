@@ -1380,7 +1380,7 @@ end
     isnothing(d) || add_diagonal!(b, P, dt)
 
     build_mprk_matrix!(A, P, σ, dt, d)
-    return patankar_solve!(u, A, b, σ, linsolve, stats)
+    return patankar_solve!(u, A, b, σ, linsolve, stats, dt > zero(dt))
 end
 
 ########################################################################################

@@ -557,7 +557,8 @@ end
                                                           theta,
                                                           small_constant)
             # solve linear system
-            x, solved = patankar_solve(Mmat, rhs, σ, alg.linsolve, integrator.stats)
+            x, solved = patankar_solve(Mmat, rhs, σ, alg.linsolve, integrator.stats,
+                                       dt > zero(dt))
             C2[:, m] = x
             solved || return reject_step!(integrator)
         end
@@ -700,7 +701,7 @@ end
 
             # Same as C2[:, m] .= finite_denominator.(σ) .* (P2 \ linsolve_rhs)
             solved = patankar_solve!(view(C2, :, m), P2, _vec(linsolve_rhs), σ, linsolve,
-                                     integrator.stats)
+                                     integrator.stats, dt > zero(dt))
             solved || return reject_step!(integrator)
         end
     end
@@ -744,7 +745,7 @@ end
 
             # Same as C2[:, m] .= finite_denominator.(σ) .* (P2 \ linsolve_rhs)
             solved = patankar_solve!(view(C2, :, m), P2, _vec(linsolve_rhs), σ, linsolve,
-                                     integrator.stats)
+                                     integrator.stats, dt > zero(dt))
             solved || return reject_step!(integrator)
         end
     end
