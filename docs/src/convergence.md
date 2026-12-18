@@ -82,8 +82,8 @@ algs2a = [MPRK22(0.5); MPRK22(2.0 / 3.0); MPRK22(1.0)]
 labels2a = ["MPRK22(0.5)"; "MPRK22(2.0/3.0)"; "MPRK22(1.0)"]
 algs2b = [MPRKO22(1.0, 0.75); SSPMPRK22(0.5, 1.0)]
 labels2b = ["MPRKO22(1.0, 0.75)"; "SSPMPRK22(0.5, 1.0)"]
-algs2c = [MPDeC(2); MPLM22()]
-labels2c = ["MPDeC(2)"; "MPLM22()"]
+algs2c = [MPDeC(2); MPLM22(); SSPMPLM32()]
+labels2c = ["MPDeC(2)"; "MPLM22()"; "SSPMPLM32()"]
 
 # select 3rd order schemes
 algs3a = [MPRK43I(1.0, 0.5); MPRK43I(0.5, 0.75)]

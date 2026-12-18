@@ -102,11 +102,9 @@ wp = work_precision_adaptive(prob, algs, labels, abstols, reltols, alg_ref;
                             adaptive_ref = true, compute_error)
 
 # plot work-precision diagram
-plot(wp, labels; title = "Diffusion benchmark", legend = :outerright,
+plot(wp, labels; title = "Diffusion benchmark",
      color = permutedims([
-    repeat([1], 3)..., 2, repeat([3], 2)..., repeat([4], 2)..., :black, repeat([5], 9)...  ]),
-     xlims = (1*10^-9, 10^-1), xticks = 10.0 .^ (-9:1:-1),
-     ylims = (2*10^-3, 1*10^0), yticks = 10.0 .^ (-3:1:0), minorticks = 10)
+    repeat([1], 3)..., 2, repeat([3], 2)..., repeat([4], 2)..., :black, repeat([5], 9)...  ]))
 ```
 
 For comparisons with other schemes we choose `MPRK22(1.0)`, `MPRK43I(1.0, 0.5)` and `MPDeC(10)`.
@@ -146,10 +144,8 @@ work_precision_adaptive!(wp, prob, algs2, labels2, abstols, reltols, alg_ref;
                                adaptive_ref = true, compute_error)
 
 # plot work-precision diagram
-plot(wp, [labels1; labels2]; title = "Diffusion benchmark", legend = :outerright,
-     color = permutedims([1, 3, 5, repeat([6], 3)..., repeat([7], 4)...]),
-     xlims = (10^-9, 10^-1), xticks = 10.0 .^ (-11:1:-1),
-     ylims = (10^-4, 10^1), yticks = 10.0 .^ (-4:1:1), minorticks = 10)
+plot(wp, [labels1; labels2]; title = "Diffusion benchmark",
+     color = permutedims([1, 3, 5, repeat([6], 3)..., repeat([7], 4)...]))
 ```
 
 In addition,  we compare the selected MPRK schemes to some [recommended solvers](https://docs.sciml.ai/DiffEqDocs/dev/solvers/ode_solve/) of higher order from [OrdinaryDiffEq.jl](https://docs.sciml.ai/OrdinaryDiffEq/stable/). 
@@ -166,10 +162,8 @@ work_precision_adaptive!(wp, prob, algs3, labels3, abstols, reltols, alg_ref;
                                adaptive_ref = true, compute_error)
 
 # plot work-precision diagram
-plot(wp, [labels1; labels3]; title = "Diffusion benchmark", legend = :topright,
-     color = permutedims([1, 3, 5, repeat([4], 2)..., 6]),
-     xlims = (10^-9, 10^-2), xticks = 10.0 .^ (-9:1:-2),
-     ylims = (10^-4, 10^0), yticks = 10.0 .^ (-4:1:0), minorticks = 10)
+plot(wp, [labels1; labels3]; title = "Diffusion benchmark",
+     color = permutedims([1, 3, 5, repeat([4], 2)..., 6]))
 ```
 
 #### Relative maximum error over all time steps
@@ -190,10 +184,8 @@ wp = work_precision_adaptive(prob, algs, labels, abstols, reltols, alg_ref;
                             adaptive_ref = true, compute_error)
 
 # plot work-precision diagram
-plot(wp, labels; title = "Diffusion benchmark", legend = :outerright,
-     color = permutedims([repeat([1], 3)..., 2, repeat([3], 2)..., repeat([4], 2)..., :black, repeat([5], 9)...  ]),
-     xlims = (10^-7, 10^0), xticks = 10.0 .^ (-7:1:2),
-     ylims = (3*10^-3, 10^0), yticks = 10.0 .^ (-3:1:0), minorticks = 10)
+plot(wp, labels; title = "Diffusion benchmark",
+     color = permutedims([repeat([1], 3)..., 2, repeat([3], 2)..., repeat([4], 2)..., :black, repeat([5], 9)...  ]))
 ```
 
 We choose the schemes `MPRK22(1.0)`, `SSPMPKR22(0.5,1.0)` and `MPDeC(7)` for comparison with solvers from [OrdinaryDiffEq.jl](https://docs.sciml.ai/OrdinaryDiffEq/stable/).
@@ -210,10 +202,8 @@ wp = work_precision_adaptive(prob, algs1, labels1, abstols, reltols, alg_ref;
 work_precision_adaptive!(wp, prob, algs2, labels2, abstols, reltols, alg_ref; adaptive_ref = true, compute_error)
 
 # plot work-precision diagram
-plot(wp, [labels1; labels2]; title = "Diffusion benchmark", legend = :topright,
-     color = permutedims([1, 2, 3, repeat([5], 3)..., repeat([6], 4)...]),
-     xlims = (10^-7, 10^0), xticks = 10.0 .^ (-7:1:3),
-     ylims = (2*10^-4, 10^0), yticks = 10.0 .^ (-4:1:0), minorticks = 10)
+plot(wp, [labels1; labels2]; title = "Diffusion benchmark",
+     color = permutedims([1, 2, 3, repeat([5], 3)..., repeat([6], 4)...]))
 ```
 
 Finally, we compare `MPRK43I(0.5, 0.75)` and `MPRK22(1.0)` to [recommended solvers](https://docs.sciml.ai/DiffEqDocs/dev/solvers/ode_solve/) of higher order from [OrdinaryDiffEq.jl](https://docs.sciml.ai/OrdinaryDiffEq/stable/).
@@ -226,10 +216,8 @@ wp = work_precision_adaptive(prob, algs1, labels1, abstols, reltols, alg_ref;
 work_precision_adaptive!(wp, prob, algs3, labels3, abstols, reltols, alg_ref;adaptive_ref = true, compute_error)
 
 # plot work-precision diagram
-plot(wp, [labels1; labels3]; title = "Diffusion benchmark", legend = :bottomleft,
-     color = permutedims([1, 3, repeat([4], 2)..., 5]),
-     xlims = (10^-7, 10^-2), xticks = 10.0 .^ (-7:1:-2),
-     ylims = (5*10^-5, 10^0), yticks = 10.0 .^ (-3:1:1), minorticks = 10)
+plot(wp, [labels1; labels3]; title = "Diffusion benchmark",
+     color = permutedims([1, 3, repeat([4], 2)..., 5]))
 ```
 
 ### Fixed time step sizes
@@ -264,23 +252,21 @@ For fixed time step sizes we can also consider `MPE()`, `SSPMPRK43()` and the va
 # choose MPRK methods to compare
 algs = [MPE(); algs; SSPMPRK43(); 
         MPLM22(); MPLM33(); MPLM43();
-        MPLM54(); MPLM75(); MPLM106()]
+        MPLM54(); MPLM75(); MPLM106(); SSPMPLM32()]
 labels = ["MPE"; labels; "SSPMPRK43";
           "MPLM22"; "MPLM33"; "MPLM43";
-          "MPLM54"; "MPLM75"; "MPLM106"]
+          "MPLM54"; "MPLM75"; "MPLM106"; "SSPMPLM32"]
 
 # compute work-precision data
 wp = work_precision_fixed(prob, algs, labels, dts, alg_ref;
                           compute_error)
 
 # plot work-precision diagram
-plot(wp, labels; title = "Diffusion benchmark", legend = :outerright,
-     color = permutedims([5,repeat([1], 3)..., 2, repeat([3], 2)..., repeat([4], 2)..., :black, repeat([5], 9)..., 2, repeat([13], 6)...]),
-     xlims = (10^-10, 10^2), xticks = 10.0 .^ (-10:1:2),
-     ylims = (10^-3, 10^1), yticks = 10.0 .^ (-6:1:1), minorticks = 10)
+plot(wp, labels; title = "Diffusion benchmark",
+     color = permutedims([5,repeat([1], 3)..., 2, repeat([3], 2)..., repeat([4], 2)..., :black, repeat([5], 9)..., 2, repeat([13], 6)..., 14]))
 ```
 
-Besides `MPLM22()` all other MPLM schemes show instabilities, see also the discussion of the [numerical stability of Patankar-type Schemes](@ref benchmark-stability). 
+Besides `MPLM22()` and `SSPMPLM32()` all other MPLM schemes show instabilities, see also the discussion of the [numerical stability of Patankar-type Schemes](@ref benchmark-stability). 
 As an example, we plot the numerical solutions computed with `MPLM22()` and `MPLM43()`.
 
 ```@example DIFFU
@@ -291,7 +277,7 @@ sol_MPLM43 = solve(prob, MPLM43(); dt = 1.0)
 p1 = plot_diffusion_xt(ref_sol, "Reference solution");
 p2 = plot_diffusion_xt(sol_MPLM22, "MPLM22");
 p3 = plot_diffusion_xt(sol_MPLM43, "MPLM43");
-plot(p1, p2, p3, layout=(1,3))
+plot(p1, p2, p3, layout=(1,3), size = (1000, 400))
 ```
 
 We choose `MPRK22(1.0)`, `MPRK43I(1.0, 0.5)` and `MPDeC(4)` for comparisons with other schemes from [OrdinaryDiffEq.jl](https://docs.sciml.ai/OrdinaryDiffEq/stable/).
@@ -307,10 +293,8 @@ wp = work_precision_fixed(prob, algs1, labels1, dts, alg_ref;
 work_precision_fixed!(wp, prob, algs2, labels2, dts, alg_ref;
                      compute_error)
 # plot work-precision diagram
-plot(wp, [labels1; labels2]; title = "Diffusion benchmark", legend = :topright,
-     color = permutedims([1, 3, 5, repeat([4], 3)..., repeat([13],4)...,repeat([6],4)...]),
-     xlims = (10^-9, 10^-1), xticks = 10.0 .^ (-9:2:-1),
-     ylims = (10^-4, 10^0), yticks = 10.0 .^ (-5:1:0), minorticks = 10)
+plot(wp, [labels1; labels2]; title = "Diffusion benchmark",
+     color = permutedims([1, 3, 5, repeat([4], 3)..., repeat([13],4)...,repeat([6],4)...]))
 ```
 Finally, we show a comparison with [recommended solvers](https://docs.sciml.ai/DiffEqDocs/dev/solvers/ode_solve/) from [OrdinaryDiffEq.jl](https://docs.sciml.ai/OrdinaryDiffEq/stable/).
 
@@ -320,10 +304,8 @@ wp = work_precision_fixed(prob, algs1, labels1, dts, alg_ref; compute_error)
 work_precision_fixed!(wp, prob, algs3, labels3, dts, alg_ref; compute_error)
 
 # plot work-precision diagram
-plot(wp, [labels1; labels3]; title = "Diffusion benchmark", legend = :bottomright,
-     color = permutedims([1, 3, 5, repeat([4], 3)..., repeat([13],4)...,repeat([6],4)...]),
-     xlims = (10^-12, 10^-2), xticks = 10.0 .^ (-12:2:-2),
-     ylims = (10^-4, 10^0), yticks = 10.0 .^ (-4:1:0), minorticks = 10)
+plot(wp, [labels1; labels3]; title = "Diffusion benchmark",
+     color = permutedims([1, 3, 5, repeat([4], 3)..., repeat([13],4)...,repeat([6],4)...]))
 ```
 
 #### Relative maximum error over all time steps
@@ -342,10 +324,8 @@ wp = work_precision_fixed(prob, algs, labels, dts, alg_ref;
                                compute_error)
 
 #plot work-precision diagram
-plot(wp, labels; title = "Diffusion benchmark", legend = :outerright,
-     color = permutedims([5,repeat([1], 3)..., 2, repeat([3], 2)..., repeat([4], 2)..., :black, repeat([5], 9)..., 2, repeat([13], 6)...]),
-     xlims = (10^-3, 10^2), xticks = 10.0 .^ (-3:1:2),
-     ylims = (10^-3, 10^1), yticks = 10.0 .^ (-3:1:1), minorticks = 10)
+plot(wp, labels; title = "Diffusion benchmark",
+     color = permutedims([5,repeat([1], 3)..., 2, repeat([3], 2)..., repeat([4], 2)..., :black, repeat([5], 9)..., 2, repeat([13], 6)..., 14]))
 ```
 
 We choose `MPRK22(1.0)`, `MPDeC(2)` and `MPLM22()` for comparisons with other schemes from [OrdinaryDiffEq.jl](https://docs.sciml.ai/OrdinaryDiffEq/stable/).
@@ -359,10 +339,8 @@ wp = work_precision_fixed(prob, algs1, labels1, dts, alg_ref;
 work_precision_fixed!(wp, prob, algs2, labels2, dts, alg_ref;
                      compute_error)
 
-plot(wp, [labels1; labels2]; title = "Diffusion benchmark", legend = :topright,
-     color = permutedims([1, 3, 13, repeat([4], 3)..., repeat([5], 4)..., repeat([6], 4)...]),
-     xlims = (10^-3, 10^0), xticks = 10.0 .^ (-12:1:6),
-     ylims = (10^-4, 10^0), yticks = 10.0 .^ (-5:1:0), minorticks = 10)
+plot(wp, [labels1; labels2]; title = "Diffusion benchmark",
+     color = permutedims([1, 3, 13, repeat([4], 3)..., repeat([5], 4)..., repeat([6], 4)...]))
 ```
 
 ```@example DIFFU
@@ -371,10 +349,8 @@ wp = work_precision_fixed(prob, algs1, labels1, dts, alg_ref;
 work_precision_fixed!(wp, prob, algs3, labels3, dts, alg_ref;
                      compute_error)
 
-plot(wp, [labels1; labels3]; title = "Diffusion benchmark", legend = :topright,
-     color = permutedims([1, 3, 13, repeat([4], 5)..., 5, repeat([7], 3)...]),
-     xlims = (10^-3, 10^-1), xticks = 10.0 .^ (-3:1:-1),
-     ylims = (10^-4, 10^1), yticks = 10.0 .^ (-4:1:1), minorticks = 10)
+plot(wp, [labels1; labels3]; title = "Diffusion benchmark",
+     color = permutedims([1, 3, 13, repeat([4], 5)..., 5, repeat([7], 3)...]))
 ```
 
 ## Package versions
