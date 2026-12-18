@@ -51,6 +51,10 @@ for human readability.
   results agree with the previous version up to rounding errors. If a system
   matrix has non-finite entries, the step is rejected without calling the linear
   solver; `sol.stats.nsolve` counts only the calls of the linear solver.
+- Work-precision diagrams plotted with `plot(wp, labels)` choose the axis limits
+  and ticks at powers of ten enclosing all data, place the legend outside the
+  plot area on the right, and have the size 800×450. Previously, Plots.jl chose
+  the limits and ticks, and the legend was placed inside the plot area.
 
 ### Added
 

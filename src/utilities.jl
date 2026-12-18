@@ -296,6 +296,19 @@ function work_precision_adaptive(prob, algs, labels, abstols, reltols, alg_ref;
     return dict
 end
 
+# Axis limits and ticks at powers of ten enclosing all finite positive values in the
+# vectors `vs`, with at most 8 tick intervals. Failed solves are stored as `Inf` in
+# work-precision dictionaries.
+function decade_limits_and_ticks(vs)
+    values = [v for w in vs for v in w if isfinite(v) && v > 0]
+    isempty(values) && return :auto, :auto
+    lo = floor(Int, log10(minimum(values)))
+    hi = max(ceil(Int, log10(maximum(values))), lo + 1)
+    step = cld(hi - lo, 8)
+    hi = lo + step * cld(hi - lo, step)
+    return (exp10(lo), exp10(hi)), exp10.(lo:step:hi)
+end
+
 # plot recipe to plot work-precision dictionaries
 @recipe function f(wp::Dict, labels; color = nothing)
     seriestype --> :path
@@ -305,6 +318,17 @@ end
     markershape --> :auto
     xs = [first.(wp[label]) for label in labels]
     ys = [last.(wp[label]) for label in labels]
+    # The computing times depend on the machine. Therefore, the axis limits are
+    # computed from the data.
+    xlims_data, xticks_data = decade_limits_and_ticks(xs)
+    ylims_data, yticks_data = decade_limits_and_ticks(ys)
+    xlims --> xlims_data
+    xticks --> xticks_data
+    ylims --> ylims_data
+    yticks --> yticks_data
+    minorticks --> 10
+    legend --> :outerright
+    size --> (800, 450)
     xguide --> "error"
     yguide --> "times (s)"
     label --> reshape(labels, 1, length(wp))
