@@ -33,26 +33,29 @@ function stratreac_plot(sols, labels = fill("", length(sols)), sol_ref = nothing
     yguide = ["O¹ᴰ" "O" "O₃" "O₂" "NO" "NO₂"]
     ylims = [(-20, 120) (-1e8, 7e8) (2e11, 6e11) (1.69699e16, 1.69705e16) (-2e6, 1.2e7) (1.084e9,
                                                                                          1.098e9)]
+    yticks = permutedims([0:50:100, 0:3e8:6e8, 2e11:2e11:6e11,
+                          1.69700e16:2e11:1.69704e16, 0:5e6:1e7, 1.085e9:5e6:1.095e9])
+    size = (900, 750)
     legend = :outertop
     legend_column = -1
     widen = true
 
     if !isnothing(sol_ref)
-        p = plot(ref_sol; layout, linestyle = :dash, label = "Ref.", linewidth,
+        p = plot(ref_sol; layout, size, linestyle = :dash, label = "Ref.", linewidth,
                  plotdensity = 1000)
         for (sol, label) in zip(sols, labels)
             plot!(p, sol; xguide, xguidefontsize, xticks, tickfontsize, yguide, legend,
-                  legend_column, widen, ylims, linewidth, label, denseplot = false)
+                  legend_column, widen, ylims, yticks, linewidth, label, denseplot = false)
         end
     else
-        p = plot(sols[1]; layout, xguide, xguidefontsize, xticks, tickfontsize, yguide,
-                 legend, legend_column, widen, ylims, linewidth,
+        p = plot(sols[1]; layout, size, xguide, xguidefontsize, xticks, tickfontsize,
+                 yguide, legend, legend_column, widen, ylims, yticks, linewidth,
                  label = labels[1], plotdensity = 1000)
         if length(sols) > 1
             for (sol, label) in zip(sols[2:end], labels[2:end])
                 plot!(p, sol; layout, xguide, xguidefontsize, xticks, tickfontsize, yguide,
                       legend, legend_column, widen, label, denseplot = false, linewidth,
-                      ylims)
+                      ylims, yticks)
             end
         end
     end
@@ -165,10 +168,8 @@ labels = ["MPRK22(1.0)"; "MPRK22(1.0, sc=1e-6)"; "SSPMPRK22(0.5,1.0)"; "SSPMPRK2
 wp = work_precision_adaptive(prob, algs, labels, abstols, reltols, alg_ref; compute_error)
 
 # plot work-precision diagram
-plot(wp, labels; title = "Stratospheric reaction benchmark", legend = :outerright,
-     color = permutedims([repeat([1],2)..., repeat([2],2)..., repeat([8],2)..., repeat([3],4)..., repeat([4],4)..., :black, :black]),
-     xlims = (10^-5, 10^0), xticks = 10.0 .^ (-5:1:0),
-     ylims = (10^-5, 10^1), yticks = 10.0 .^ (-5:1:1), minorticks = 10)
+plot(wp, labels; title = "Stratospheric reaction benchmark",
+     color = permutedims([repeat([1],2)..., repeat([2],2)..., repeat([8],2)..., repeat([3],4)..., repeat([4],4)..., :black, :black]))
 ```
 
 We see that using `small_constant = 1e-6` clearly improves the performance of some methods. 
@@ -189,10 +190,8 @@ labels = ["MPRKO22(1.0, 0.75, sc=1e-6)"; "MPRK43I(0.5, 0.75, sc=1e-6)";
 wp = work_precision_adaptive(prob, algs, labels, abstols, reltols, alg_ref; compute_error)
 
 # plot work-precision diagram
-plot(wp, labels; title = "Stratospheric reaction benchmark", legend = :outerright,
-     color = permutedims([8, 3, repeat([2],5)..., repeat([4],4)..., repeat([5],5)..., repeat([6],4)...]),
-     xlims = (10^-6, 10^0), xticks = 10.0 .^ (-6:1:0),
-     ylims = (10^-4, 10^1), yticks = 10.0 .^ (-4:1:1), minorticks = 10)
+plot(wp, labels; title = "Stratospheric reaction benchmark",
+     color = permutedims([8, 3, repeat([2],5)..., repeat([4],4)..., repeat([5],5)..., repeat([6],4)...]))
 ```
 
 All `MPDeC` behave quite similarly and no performance benefit of higher-order `MPDeC` methods is observable. 
@@ -214,10 +213,8 @@ work_precision_adaptive!(wp, prob, algs2, labels2, abstols, reltols, alg_ref; co
                         isoutofdomain = isnegative)
 
 # plot work-precision diagram
-plot(wp, [labels1; labels2]; title = "Stratospheric reaction benchmark", legend = :topright,
-     color = permutedims([8, 3, repeat([4], 3)..., repeat([5], 4)...]),
-     xlims = (10^-8, 10^0), xticks = 10.0 .^ (-8:1:0),
-     ylims = (2*10^-4, 5*10^0), yticks = 10.0 .^ (-5:1:0), minorticks = 10)
+plot(wp, [labels1; labels2]; title = "Stratospheric reaction benchmark",
+     color = permutedims([8, 3, repeat([4], 3)..., repeat([5], 4)...]))
 ```
 
 We see that MPRK methods are advantageous if low accuracy is acceptable.
@@ -235,10 +232,8 @@ work_precision_adaptive!(wp, prob, algs3, labels3, abstols, reltols, alg_ref; co
                         isoutofdomain = isnegative)
 
 # plot work-precision diagram
-plot(wp, [labels1; labels3]; title = "Stratospheric reaction benchmark", legend = :topright,
-     color = permutedims([8, 3, repeat([4], 3)...]),
-     xlims = (10^-7, 10^0), xticks = 10.0 .^ (-8:1:0),
-     ylims = (2*10^-4, 5*10^0), yticks = 10.0 .^ (-5:1:0), minorticks = 10)
+plot(wp, [labels1; labels3]; title = "Stratospheric reaction benchmark",
+     color = permutedims([8, 3, repeat([4], 3)...]))
 ```
 
 Again, it can be seen that MPRK methods are only advantageous if low accuracy is acceptable.
@@ -298,10 +293,8 @@ labels = ["MPRK22(1.0)"; "MPRKO22(1.0, 0.75)"; "MPRK43I(1.0,0.5)"; "MPRK43I(0.5,
 wp = work_precision_fixed(prob, algs, labels, dts, alg_ref; compute_error)
 
 # plot work-precision diagram
-plot(wp, labels; title = "Stratospheric reaction benchmark", legend = :outerright,
-     color = permutedims([1, 8, repeat([3],2)..., repeat([4],2)..., 5, :black, repeat([6],5)..., repeat([7],4)...]),
-     xlims = (10^-8, 10^2), xticks = 10.0 .^ (-8:1:2),
-     ylims = (10^-5, 10^1), yticks = 10.0 .^ (-5:1:1), minorticks = 10)
+plot(wp, labels; title = "Stratospheric reaction benchmark",
+     color = permutedims([1, 8, repeat([3],2)..., repeat([4],2)..., 5, :black, repeat([6],5)..., repeat([7],4)...]))
 ```
 
 Apart from `MPRK104` all schemes perform quite similarly.
@@ -322,10 +315,8 @@ labels = ["MPRKO22(1.0, 0.75)"; "MPRK43II(0.5)"; "MPDeC(10)"; "TRBDF2"; "Kvaerno
 wp = work_precision_fixed(prob, algs, labels, dts, alg_ref; compute_error)
 
 # plot work-precision diagram
-plot(wp, labels; title = "Stratospheric reaction benchmark", legend = :bottomleft,
-     color = permutedims([8, 3, 7, repeat([4], 3)..., repeat([5], 4)..., repeat([6], 3)...]),
-     xlims = (10^-8, 10^1), xticks = 10.0 .^ (-8:2:1),
-     ylims = (10^-5, 10^1), yticks = 10.0 .^ (-5:1:1), minorticks = 10)
+plot(wp, labels; title = "Stratospheric reaction benchmark",
+     color = permutedims([8, 3, 7, repeat([4], 3)..., repeat([5], 4)..., repeat([6], 3)...]))
 ```
 
 ## Package versions

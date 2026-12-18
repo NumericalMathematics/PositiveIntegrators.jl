@@ -119,10 +119,8 @@ labels = ["MPRK22(0.5)"; "MPPRK22(2/3)"; "MPRK22(1.0)"; "SSPMPRK22(0.5,1.0)";
 wp = work_precision_adaptive(prob, algs, labels, abstols, reltols, alg_ref; compute_error)
 
 # plot work-precision diagram
-plot(wp, labels; title = "NPZD benchmark", legend = :outerright,
-     color = permutedims([repeat([1], 3)..., 2, repeat([3], 2)..., repeat([4], 2)..., :black, repeat([5], 5)..., repeat([6], 4)...]),
-     xlims = (10^-8, 2*10^-1), xticks = 10.0 .^ (-8:1:0),
-     ylims = (10^-5, 10^-1), yticks = 10.0 .^ (-5:1:-1), minorticks = 10)
+plot(wp, labels; title = "NPZD benchmark",
+     color = permutedims([repeat([1], 3)..., 2, repeat([3], 2)..., repeat([4], 2)..., :black, repeat([5], 5)..., repeat([6], 4)...]))
 ```
 
 All methods behave very similarly. In particular, there is no superior performance of the high-order `MPDeC` methods.
@@ -158,10 +156,8 @@ wp = work_precision_adaptive(prob, algs1, labels1, abstols, reltols, alg_ref;
 work_precision_adaptive!(wp, prob, algs2, labels2, abstols, reltols, alg_ref;
                                compute_error, isoutofdomain=isnegative)
 
-plot(wp, [labels1; labels2]; title = "NPZD benchmark", legend = :topright,
-     color = permutedims([1, 3, repeat([4], 3)..., repeat([5], 4)..., repeat([6], 4)...]),
-     xlims = (5*10^-8, 2*10^-1), xticks = 10.0 .^ (-8:1:0),
-     ylims = (10^-5, 10^0), yticks = 10.0 .^ (-5:1:0), minorticks = 10)
+plot(wp, [labels1; labels2]; title = "NPZD benchmark",
+     color = permutedims([1, 3, repeat([4], 3)..., repeat([5], 4)..., repeat([6], 4)...]))
 ```
 
 We see that for the NPZD problem the use of adaptive MPRK schemes is only beneficial when using the loosest tolerances.
@@ -182,10 +178,8 @@ work_precision_adaptive!(wp, prob, algs3, labels3, abstols, reltols, alg_ref;
                                compute_error, isoutofdomain = isnegative)
 
 # plot work-precision diagram
-plot(wp, [labels1; labels3]; title = "NPZD benchmark", legend = :topright,
-     color = permutedims([1, 3, repeat([4], 5)...,5, repeat([6], 1)...,repeat([7],2)...]),
-     xlims = (10^-11, 10^1), xticks = 10.0 .^ (-11:1:1),
-     ylims = (10^-5, 10^0), yticks = 10.0 .^ (-5:1:0), minorticks = 10)
+plot(wp, [labels1; labels3]; title = "NPZD benchmark",
+     color = permutedims([1, 3, repeat([4], 5)...,5, repeat([6], 1)...,repeat([7],2)...]))
 ```
 
 We see that it is advisable to use a high-order explicit method like `Vern7()` or Rosenbrock methods like `Rodas4P()` with `isoutofdomain = isnegative` to obtain nonnegative solutions of such a non-stiff problem.
@@ -210,10 +204,8 @@ wp = work_precision_adaptive(prob, algs, labels, abstols, reltols, alg_ref;
                                compute_error)
 
 # plot work-precision diagram
-plot(wp, labels; title = "NPZD benchmark", legend = :outerright,
-          color = permutedims([repeat([1], 3)..., 2, repeat([3], 2)..., repeat([4], 2)..., :black, repeat([5], 5)..., repeat([6], 4)...]),
-          xlims = (10^-5, 10^4), xticks = 10.0 .^ (-5:1:4),
-          ylims = (10^-5, 10^-1), yticks = 10.0 .^ (-5:1:0), minorticks = 10)
+plot(wp, labels; title = "NPZD benchmark",
+     color = permutedims([repeat([1], 3)..., 2, repeat([3], 2)..., repeat([4], 2)..., :black, repeat([5], 5)..., repeat([6], 4)...]))
 ```
 
 ```@example NPZD
@@ -225,10 +217,8 @@ work_precision_adaptive!(wp, prob, algs2, labels2, abstols, reltols, alg_ref;
                                compute_error, isoutofdomain=isnegative)
 
 # plot work-precision diagram
-plot(wp, [labels1; labels2]; title = "NPZD benchmark", legend = :topright,
-     color = permutedims([1, 3, repeat([4], 3)..., repeat([5], 4)..., repeat([6], 4)...]),
-     xlims = (10^-5, 10^4), xticks = 10.0 .^ (-5:1:4),
-     ylims = (10^-6, 10^0), yticks = 10.0 .^ (-6:1:0), minorticks = 10)
+plot(wp, [labels1; labels2]; title = "NPZD benchmark",
+     color = permutedims([1, 3, repeat([4], 3)..., repeat([5], 4)..., repeat([6], 4)...]))
 ```
 
 ```@example NPZD
@@ -240,10 +230,8 @@ work_precision_adaptive!(wp, prob, algs3, labels3, abstols, reltols, alg_ref;
                                compute_error, isoutofdomain=isnegative)
 
 # plot work-precision diagram
-plot(wp, [labels1; labels3]; title = "NPZD benchmark", legend = :topright,
-     color = permutedims([1, 3, repeat([4], 5)...,5, repeat([6], 1)...,repeat([7],2)...]),
-     xlims = (10^-7, 10^5), xticks = 10.0 .^ (-7:1:5),
-     ylims = (10^-6, 10^0), yticks = 10.0 .^ (-6:1:0), minorticks = 10)
+plot(wp, [labels1; labels3]; title = "NPZD benchmark",
+     color = permutedims([1, 3, repeat([4], 5)...,5, repeat([6], 1)...,repeat([7],2)...]))
 ```
 
 ### Fixed time step sizes
@@ -299,10 +287,8 @@ wp = work_precision_fixed(prob, algs, labels, dts, alg_ref;
                           compute_error)
 
 # plot work-precision diagram
-plot(wp, labels; title = "NPZD benchmark", legend = :outerright,
-     color = permutedims([5,repeat([1], 3)..., 2, repeat([3], 2)..., repeat([4], 2)..., :black, repeat([5], 5)..., repeat([6], 4)..., 7, repeat([13], 6)..., 14]),
-     xlims = (10^-13, 1*10^0), xticks = 10.0 .^ (-13:1:0),
-     ylims = (1*10^-6, 10^1), yticks = 10.0 .^ (-6:1:1), minorticks = 10)
+plot(wp, labels; title = "NPZD benchmark",
+     color = permutedims([5,repeat([1], 3)..., 2, repeat([3], 2)..., repeat([4], 2)..., :black, repeat([5], 5)..., repeat([6], 4)..., 7, repeat([13], 6)..., 14]))
 ```
 
 Apart from `MPE()` the one-step schemes behave very similarly.
@@ -321,10 +307,8 @@ wp = work_precision_fixed(prob, [algs1; algs2], [labels1; labels2], dts, alg_ref
                                compute_error)
 
 # plot work-precision diagram
-plot(wp, [labels1; labels2]; title = "NPZD benchmark", legend = :topright,
-     color = permutedims([1, 3, 13, repeat([4], 3)..., repeat([5],4)...,repeat([6],4)...]),
-     xlims = (10^-13, 10^2), xticks = 10.0 .^ (-12:2:6),
-     ylims = (10^-6, 10^0), yticks = 10.0 .^ (-5:1:0), minorticks = 10)
+plot(wp, [labels1; labels2]; title = "NPZD benchmark",
+     color = permutedims([1, 3, 13, repeat([4], 3)..., repeat([5],4)...,repeat([6],4)...]))
 ```
 
 We see that the MPRK schemes are to be preferred for the rather large step sizes ``\Delta t \in\lbrace 1.0, 0.5, 0.25, 0.125\rbrace``, for which the other schemes cannot provide nonnegative solutions.
@@ -345,10 +329,8 @@ wp = work_precision_fixed(prob, [algs1; algs3], [labels1; labels3], dts, alg_ref
                                compute_error)
 
 # plot work-precision diagram
-plot(wp, [labels1; labels3]; title = "NPZD benchmark", legend = :topright,
-     color = permutedims([1, 3, 13, repeat([4], 3)..., repeat([5],4)...,repeat([6],4)...]),
-     xlims = (10^-14, 10^0), xticks = 10.0 .^ (-14:2:10),
-     ylims = (10^-6, 10^0), yticks = 10.0 .^ (-5:1:0), minorticks = 10)
+plot(wp, [labels1; labels3]; title = "NPZD benchmark",
+     color = permutedims([1, 3, 13, repeat([4], 3)..., repeat([5],4)...,repeat([6],4)...]))
 ```
 
 #### Relative maximum error over all time steps
@@ -368,10 +350,8 @@ wp = work_precision_fixed(prob, algs, labels, dts, alg_ref;
                                compute_error)
 
 #plot work-precision diagram
-plot(wp, labels; title = "NPZD benchmark", legend = :outerright,
-     color = permutedims([5,repeat([1], 3)..., 2, repeat([3], 2)..., repeat([4], 2)..., :black, repeat([5], 5)..., repeat([6], 4)..., 7, repeat([13], 6)..., 14]),
-     xlims = (10^-9, 10^5), xticks = 10.0 .^ (-9:1:5),
-     ylims = (10^-6, 10^1), yticks = 10.0 .^ (-6:1:1), minorticks = 10)
+plot(wp, labels; title = "NPZD benchmark",
+     color = permutedims([5,repeat([1], 3)..., 2, repeat([3], 2)..., repeat([4], 2)..., :black, repeat([5], 5)..., repeat([6], 4)..., 7, repeat([13], 6)..., 14]))
 ```
 
 ```@example NPZD
@@ -380,10 +360,8 @@ wp = work_precision_fixed(prob, algs1, labels1, dts, alg_ref;
 work_precision_fixed!(wp, prob, algs2, labels2, dts, alg_ref;
                      compute_error)
 
-plot(wp, [labels1; labels2]; title = "NPZD benchmark", legend = :topright,
-     color = permutedims([1, 3, repeat([4], 3)..., repeat([5], 4)..., repeat([6], 4)...]),
-     xlims = (10^-4, 10^6), xticks = 10.0 .^ (-12:1:6),
-     ylims = (10^-6, 10^0), yticks = 10.0 .^ (-5:1:0), minorticks = 10)
+plot(wp, [labels1; labels2]; title = "NPZD benchmark",
+     color = permutedims([1, 3, repeat([4], 3)..., repeat([5], 4)..., repeat([6], 4)...]))
 ```
 
 ```@example NPZD
@@ -392,10 +370,8 @@ wp = work_precision_fixed(prob, algs1, labels1, dts, alg_ref;
 work_precision_fixed!(wp, prob, algs3, labels3, dts, alg_ref;
                      compute_error)
 
-plot(wp, [labels1; labels3]; title = "NPZD benchmark", legend = :bottomleft,
-     color = permutedims([1, 3, repeat([4], 5)..., 5, repeat([7], 3)...]),
-     xlims = (10^-12, 10^6), xticks = 10.0 .^ (-12:2:6),
-     ylims = (10^-6, 10^0), yticks = 10.0 .^ (-5:1:0), minorticks = 10)
+plot(wp, [labels1; labels3]; title = "NPZD benchmark",
+     color = permutedims([1, 3, repeat([4], 5)..., 5, repeat([7], 3)...]))
 ```
 
 ## Package versions

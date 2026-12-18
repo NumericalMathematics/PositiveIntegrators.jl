@@ -153,10 +153,8 @@ wp = work_precision_adaptive(prob, algs, labels, abstols, reltols, alg_ref;
                              compute_error)
 
 # plot work-precision diagram
-plot(wp, labels; title = "HIRES benchmark", legend = :outerright,
-     color = permutedims([repeat([1], 3)..., 2, repeat([3], 2)..., repeat([4], 2)..., :black]),
-     xlims = (10^-4, 10^2), xticks = 10.0 .^ (-4:1:2),
-     ylims = (10^-5, 10^0), yticks = 10.0 .^ (-5:1:0), minorticks = 10)
+plot(wp, labels; title = "HIRES benchmark",
+     color = permutedims([repeat([1], 3)..., 2, repeat([3], 2)..., repeat([4], 2)..., :black]))
 ```
 
 The third-order schemes are more efficient than the second-order schemes, and `MPRK43I(1.0, 0.5)` performs best.
@@ -175,10 +173,8 @@ wp = work_precision_adaptive(prob, algs, labels, abstols, reltols, alg_ref;
                              compute_error)
 
 # plot work-precision diagram
-plot(wp, labels; title = "HIRES benchmark", legend = :outerright,
-     color = permutedims([3, repeat([5], 9)...]),
-     xlims = (10^-4, 10^2), xticks = 10.0 .^ (-4:1:2),
-     ylims = (10^-5, 10^0), yticks = 10.0 .^ (-5:1:0), minorticks = 10)
+plot(wp, labels; title = "HIRES benchmark",
+     color = permutedims([3, repeat([5], 9)...]))
 ```
 
 The higher-order `MPDeC` methods yield smaller errors for loose tolerances, but their errors stop decreasing at about ``10^{-3}`` for the stricter tolerances.
@@ -205,10 +201,8 @@ work_precision_adaptive!(wp, prob, algs2, labels2, abstols, reltols, alg_ref;
                          compute_error, isoutofdomain = isnegative)
 
 # plot work-precision diagram
-plot(wp, [labels1; labels2]; title = "HIRES benchmark", legend = :outerright,
-     color = permutedims([1, 3, 5, repeat([4], 3)..., repeat([6], 4)...]),
-     xlims = (10^-8, 10^2), xticks = 10.0 .^ (-8:1:2),
-     ylims = (10^-5, 10^0), yticks = 10.0 .^ (-5:1:0), minorticks = 10)
+plot(wp, [labels1; labels2]; title = "HIRES benchmark",
+     color = permutedims([1, 3, 5, repeat([4], 3)..., repeat([6], 4)...]))
 ```
 
 For this problem, the schemes from [OrdinaryDiffEq.jl](https://docs.sciml.ai/OrdinaryDiffEq/stable/) are clearly more efficient than the MPRK schemes for all tolerances considered here.
@@ -229,10 +223,8 @@ work_precision_adaptive!(wp, prob, algs3, labels3, abstols, reltols, alg_ref;
                          compute_error, isoutofdomain = isnegative)
 
 # plot work-precision diagram
-plot(wp, [labels1; labels3]; title = "HIRES benchmark", legend = :outerright,
-     color = permutedims([1, 3, 5, repeat([6], 2)..., 7]),
-     xlims = (10^-8, 10^2), xticks = 10.0 .^ (-8:1:2),
-     ylims = (10^-5, 10^0), yticks = 10.0 .^ (-5:1:0), minorticks = 10)
+plot(wp, [labels1; labels3]; title = "HIRES benchmark",
+     color = permutedims([1, 3, 5, repeat([6], 2)..., 7]))
 ```
 
 Again, the schemes from [OrdinaryDiffEq.jl](https://docs.sciml.ai/OrdinaryDiffEq/stable/) are more efficient than the MPRK schemes.

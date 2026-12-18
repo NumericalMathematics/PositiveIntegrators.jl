@@ -53,6 +53,10 @@ for human readability.
   solver; `sol.stats.nsolve` counts only the calls of the linear solver.
 - A step attempt is also rejected if a linear solve returns negative values, which
   rounding errors can cause if a system matrix is numerically singular.
+- Work-precision diagrams plotted with `plot(wp, labels)` choose the axis limits
+  and ticks at powers of ten enclosing all data, place the legend outside the
+  plot area on the right, and have the size 800×450. Previously, Plots.jl chose
+  the limits and ticks, and the legend was placed inside the plot area.
 
 ### Added
 

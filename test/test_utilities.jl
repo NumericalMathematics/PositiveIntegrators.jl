@@ -13,6 +13,23 @@
     alg_ref = Vern7()
     wp = work_precision_fixed(prob, algs, labels, dts, alg_ref)
     @test_nowarn plot(wp, labels; minorticks = 10)
+
+    # The axis limits are powers of ten enclosing all data; failed solves (Inf) are ignored.
+    wp_fail = Dict("A" => [(2.0e-3, 0.5), (Inf, Inf)], "B" => [(3.0e-12, 20.0)])
+    p = plot(wp_fail, ["A", "B"])
+    @test Plots.xlims(p) == (1.0e-12, 1.0e-2)
+    @test Plots.ylims(p) == (1.0e-1, 1.0e2)
+    @test plot(wp_fail, ["A", "B"]; xlims = (1.0e-13, 1.0)) |> Plots.xlims == (1.0e-13, 1.0)
+
+    decade_limits_and_ticks = PositiveIntegrators.decade_limits_and_ticks
+    @test decade_limits_and_ticks([[2.0e-3, Inf], [0.5]]) ==
+          ((1.0e-3, 1.0), [1.0e-3, 1.0e-2, 1.0e-1, 1.0])
+    # at most 8 tick intervals
+    @test decade_limits_and_ticks([[1.0e-12, 1.0e3]]) ==
+          ((1.0e-12, 1.0e4), exp10.(-12:2:4))
+    # at least one decade
+    @test decade_limits_and_ticks([[1.0e-3]]) == ((1.0e-3, 1.0e-2), [1.0e-3, 1.0e-2])
+    @test decade_limits_and_ticks([[Inf, 0.0]]) == (:auto, :auto)
 end
 
 @testitem "Utilities: is(non)negative" setup=[Imports, TestHelpers] tags=[:misc] begin
