@@ -210,8 +210,9 @@ All schemes show excellent stability behavior and fast convergence to the steady
 Finally, we evaluate the Modified Patankar Linear Multistep (MPLM) methods, including high-order variants.
 
 ```@example stability
-algs_mplm = [MPLM22(), MPLM33(), MPLM43(), MPLM54(), MPLM75(), MPLM106()]
-labels_mplm = ["MPLM22()", "MPLM33()", "MPLM43()", "MPLM54()", "MPLM75()", "MPLM106()"]
+algs_mplm = [MPLM22(), MPLM33(), MPLM43(), MPLM54(), MPLM75(), MPLM106(), SSPMPLM32()]
+labels_mplm = ["MPLM22()", "MPLM33()", "MPLM43()", "MPLM54()", "MPLM75()", "MPLM106()",
+               "SSPMPLM32()"]
 
 mplm_data = generate_stability_data(algs_mplm, labels_mplm, prob_stab, steady_state, a_grid, dt_grid)
 
@@ -220,7 +221,9 @@ plot_stability_grid(mplm_data, labels_mplm, a_grid, dt_grid)
 
 The white areas in the plots represent parameter configurations where DifferentialEquations.jl triggered an instability warning and aborted the simulation.
 
-None of the `MPLM` schemes shows excellent stability behavior across the entire parameter space. Instead, they all exhibit a clear diagonal boundary where the steady state is either not reached within the given time frame (yellow/green regions) or the integration fails entirely (white regions) as stiffness increases.
+None of the `MPLM` schemes shows excellent stability behavior across the entire parameter space. Instead, the schemes `MPLM22()` to `MPLM106()` all exhibit a clear diagonal boundary where the steady state is either not reached within the given time frame (yellow/green regions) or the integration fails entirely (white regions) as stiffness increases.
+
+The scheme `SSPMPLM32()` reaches the steady state in a much larger part of the parameter space than the other multistep schemes, and none of its integrations fails. Only for large step sizes combined with high stiffness, the steady state is not reached within the given time frame.
 
 ## Choice of the test setup
 
