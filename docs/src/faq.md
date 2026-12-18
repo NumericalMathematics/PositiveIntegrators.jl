@@ -39,9 +39,10 @@ The schemes reject a step attempt if
   the linear solver is not called,
 - a linear solve does not report success (its return code is neither
   successful nor `ReturnCode.Default`), or
-- a linear solve returns non-finite or negative values. The exact solutions of the
-  linear systems are nonnegative, but rounding errors can cause negative values
-  if a system matrix is numerically singular.
+- a linear solve returns non-finite values or, if the time step is positive,
+  negative values. For positive time steps, the exact solutions of the linear
+  systems are nonnegative, but rounding errors can cause negative values if a
+  system matrix is numerically singular.
 
 Rejected attempts are counted in `sol.stats.nreject`, and the solution keeps
 the last accepted value. The calls of the linear solver are counted in
