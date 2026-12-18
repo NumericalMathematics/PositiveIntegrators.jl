@@ -63,6 +63,7 @@ for human readability.
   a diffusion equation with spatially varying diffusion coefficient
 - Fourth-order MPRK method `MPRK104` of Izgin, Ketcheson, and Meister
 - Second-order SSP-based MPLM method `SSPMPLM32` of Zhu, Huang, and Yang
+- Third-order SSP-based MPLM method `SSPMPLM43` of Zhu, Huang, and Yang
 
 ## Changes when updating to v0.2 from v0.1.x
 
