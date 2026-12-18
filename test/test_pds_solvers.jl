@@ -586,6 +586,76 @@ end
     end
 end
 
+# The exact solutions of the Patankar systems are nonnegative. Negative values caused by
+# rounding errors or the linear solver must not be accepted.
+@testitem "Negative solutions of linear systems" setup=[Imports, TestHelpers] tags=[:solvers_part1] begin
+    # System of a multistep Patankar scheme for `prob_pds_bertolazzi`. The denominators σ
+    # vanish in the rounding errors of the diagonal of M = diag(σ) + B, so that M is
+    # numerically singular. Without a check, the third component of the solution is
+    # about -21.3 for static and sparse matrices, but the exact value is about 2.87. The
+    # result of the linear solver depends on rounding errors, so it can also report a
+    # failure.
+    @testset "Numerically singular system" begin
+        u1 = [1.738450255936686e-305, 2.1761532324568334e-15, 2.7792235696816934]
+        u4 = [2.9999716845851516, 2.8315414793145255e-5, 4.61615240618011e-14]
+        σ = [2.2250738585072014e-308, 9.652826401496481e-20, 9.605150284021283e-21]
+        prod = prob_pds_bertolazzi.f.p
+        P = Matrix(16 / 9 * prod(u1, nothing, 0.0) + 4 / 9 * prod(u4, nothing, 0.0))
+        b = 16 / 27 * u1 + 11 / 27 * u4
+        dt = 0.01
+        P_sparse = sparse(ones(3, 3))
+        nonzeros(P_sparse) .= vec(P)
+
+        for (Pk, σk, bk, linsolve) in ((P, σ, b, LUFactorization()),
+                                       (P_sparse, σ, b, KLUFactorization()),
+                                       (SMatrix{3, 3}(P), SVector{3}(σ), SVector{3}(b),
+                                        LUFactorization()))
+            x, solved = PositiveIntegrators.basic_patankar_step(bk, Pk, σk, dt, linsolve,
+                                                                nothing, nothing)
+            @test !solved || all(>=(0), x)
+        end
+        for (Pk, linsolve) in ((P, LUFactorization()), (P_sparse, KLUFactorization()),
+                               (P_sparse, UMFPACKFactorization()))
+            Pk = copy(Pk)
+            cache = init(LinearSolve.LinearProblem(Pk, zeros(3)), linsolve;
+                         alias = LinearSolve.LinearAliasSpecifier(; alias_A = true,
+                                                                  alias_b = true))
+            x = zeros(3)
+            solved = PositiveIntegrators.basic_patankar_step!(x, b, Pk, nothing, σ, dt,
+                                                              cache, nothing)
+            @test !solved || all(>=(0), x)
+        end
+    end
+
+    algs_with(linsolve) = (MPE(; linsolve), MPRK22(1.0; linsolve),
+                           MPRKO22(1.0, 0.75; linsolve), MPRK43I(1.0, 0.5; linsolve),
+                           MPRK43II(0.5; linsolve), SSPMPRK22(0.5, 1.0; linsolve),
+                           SSPMPRK43(; linsolve), MPRK104(; linsolve),
+                           MPDeC(3; linsolve), MPLM22(; linsolve), MPLM33(; linsolve),
+                           MPLM43(; linsolve), MPLM54(; linsolve), MPLM75(; linsolve),
+                           MPLM106(; linsolve), SSPMPLM32(; linsolve))
+    probs = (prob_pds_linmod, prob_pds_linmod_nonconservative_inplace)
+    # The first linear solve returns a negative value with a successful return code.
+    negative_first(k, u) = k == 1 && (u[2] = -u[2])
+    @testset "$(nameof(typeof(algs_with(nothing)[l]))), $i" for l in eachindex(algs_with(nothing)),
+                                                                (i, prob) in enumerate(probs)
+
+        alg = algs_with(CountingLinsolve(negative_first))[l]
+        sol = solve(prob, alg; dt = 0.1, adaptive = false)
+        @test sol.retcode == SciMLBase.ReturnCode.ConvergenceFailure
+        @test sol.t == [first(prob.tspan)]
+        @test sol.stats.nreject == 1
+
+        if SciMLBase.isadaptive(alg)
+            alg = algs_with(CountingLinsolve(negative_first))[l]
+            sol = solve(prob, alg; dt = 0.1)
+            @test SciMLBase.successful_retcode(sol)
+            @test sol.stats.nreject >= 1
+            @test all(isnonnegative, sol.u)
+        end
+    end
+end
+
 # The diagonal of the production matrix of a ConservativePDSProblem is not used:
 # the results with a nonzero diagonal equal those with a zero diagonal for
 # out-of-place problems and in-place problems with all matrix types, and the sum of

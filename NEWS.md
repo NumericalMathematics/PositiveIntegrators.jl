@@ -51,6 +51,8 @@ for human readability.
   results agree with the previous version up to rounding errors. If a system
   matrix has non-finite entries, the step is rejected without calling the linear
   solver; `sol.stats.nsolve` counts only the calls of the linear solver.
+- A step attempt is also rejected if a linear solve returns negative values, which
+  rounding errors can cause if a system matrix is numerically singular.
 
 ### Added
 

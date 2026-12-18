@@ -46,9 +46,9 @@
 # 3. `patankar_solve!` (or `patankar_solve`) solves the scaled system for y and computes
 #    x[j] = finite_denominator(σ[j]) * s[j] * y[j].
 # A solve is successful if the entries of M are finite, the linear solver reports
-# success, and x is finite. If the entries of M are not finite, the linear solver is not
-# called, since some linear solvers (e.g., `SVDFactorization`) throw an exception for
-# them. `stats.nsolve` counts the calls of the linear solver (see `count_linear_solve!`).
+# success, and x is finite and nonnegative (see `isfinite_nonnegative`). If the entries
+# of M are not finite, the linear solver is not called, since some linear solvers (e.g.,
+# `SVDFactorization`) throw an exception for them. `stats.nsolve` counts the calls of the linear solver (see `count_linear_solve!`).
 
 # Count a call of the linear solver in the statistics `stats` of the integrator; tests
 # of internal functions pass `nothing`.
@@ -350,6 +350,14 @@ end
     return M_scaled, factors, finite
 end
 
+# Check an entry of the solution of a Patankar system. The exact solution is nonnegative,
+# since M is a nonsingular M-matrix. This can be lost in floating point arithmetic: if
+# σ[j] is smaller than the rounding error of the diagonal entry σ[j] + B[j, j], the
+# column sum σ[j] > 0 of M vanishes. If this happens in all columns, M is numerically
+# singular, and the linear solver can return large negative values with a successful
+# return code. The comparison is false for NaN.
+@inline isfinite_nonnegative(x) = isfinite(x) & (x >= zero(x))
+
 # Solve the Patankar system M w = rhs and return x = finite_denominator.(σ) .* w and
 # whether the solve was successful. M can be modified.
 @inline function patankar_solve(M, rhs, σ, linsolve, stats)
@@ -363,7 +371,7 @@ end
     count_linear_solve!(stats)
     sol = solve(LinearProblem(M_scaled, rhs), linsolve_algorithm(linsolve, M_scaled))
     x = factors .* sol.u
-    return x, linsolve_successful(sol) && all(isfinite, x)
+    return x, linsolve_successful(sol) && all(isfinite_nonnegative, x)
 end
 
 # In-place version: solve the Patankar system M w = b with the linear solver cache
@@ -386,16 +394,17 @@ end
     count_linear_solve!(stats)
     sol = solve!(linsolve)
     y = sol.u
-    # Compute x and check that it is finite in a single loop without branches.
-    # This is significantly faster than `x .*= y` followed by `all(isfinite, x)`, which
-    # branches on each entry to stop at the first non-finite value.
-    finite = true
+    # Compute x and check that it is finite and nonnegative in a single loop without
+    # branches. This is significantly faster than `x .*= y` followed by
+    # `all(isfinite_nonnegative, x)`, which branches on each entry to stop at the first
+    # invalid value.
+    valid = true
     for i in eachindex(x, y)
         xi = x[i] * y[i]
         x[i] = xi
-        finite &= isfinite(xi)
+        valid &= isfinite_nonnegative(xi)
     end
-    return linsolve_successful(sol) && finite
+    return linsolve_successful(sol) && valid
 end
 
 ### basic_patankar_step, basic_patankar_step! ##################################################
