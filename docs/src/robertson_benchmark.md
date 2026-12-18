@@ -121,10 +121,8 @@ wp = work_precision_adaptive(prob, algs, labels, abstols, reltols, alg_ref;
                             adaptive_ref = true, compute_error)
 
 # plot work-precision diagram
-plot(wp, labels; title = "Robertson benchmark", legend = :outerright,
-     color = permutedims([repeat([1], 3)..., repeat([3], 2)..., repeat([4], 2)..., :black, repeat([5], 9)...]),
-     xlims = (10^-10, 10^0), xticks = 10.0 .^ (-10:1:0),
-     ylims = (10^-5, 10^0), yticks = 10.0 .^ (-5:1:0), minorticks = 10)
+plot(wp, labels; title = "Robertson benchmark",
+     color = permutedims([repeat([1], 3)..., repeat([3], 2)..., repeat([4], 2)..., :black, repeat([5], 9)...]))
 ```
 
 We see that the second- and third-order schemes perform very similarly, except for `MPRK22(0.5)`.
@@ -176,10 +174,8 @@ work_precision_adaptive!(wp, prob, algs2, labels2, abstols, reltols, alg_ref;
                                adaptive_ref = true, compute_error, isoutofdomain=isnegative)
 
 # plot work-precision diagram
-plot(wp, [labels1; labels2]; title = "Robertson benchmark", legend = :topright,
-     color = permutedims([repeat([1], 2)..., 3, 5, repeat([6], 3)..., repeat([7], 4)...]),
-     xlims = (10^-10, 10^3), xticks = 10.0 .^ (-14:1:3),
-     ylims = (10^-6, 10^1), yticks = 10.0 .^ (-6:1:0), minorticks = 10)
+plot(wp, [labels1; labels2]; title = "Robertson benchmark",
+     color = permutedims([repeat([1], 2)..., 3, 5, repeat([6], 3)..., repeat([7], 4)...]))
 ```
 
 We see that `MPRK22(1.0)` and `MPRK43I(0.5, 0.75)` perform similarly to `Ros3()` or `Rosenbrock23()` and are a good choice as long as low accuracy is acceptable. For high accuracy we should employ a scheme like `KenCarp3()`. As for `MPRK22(0.5)` the  superior performance of `Rodas3()` seems to be an exception here.
@@ -198,10 +194,8 @@ work_precision_adaptive!(wp, prob, algs3, labels3, abstols, reltols, alg_ref;
                                adaptive_ref = true, compute_error, isoutofdomain=isnegative)
 
 # plot work-precision diagram
-plot(wp, [labels1; labels3]; title = "Robertson benchmark", legend = :topright,
-     color = permutedims([repeat([1],2)..., 3, 5, repeat([4], 2)..., 6]),
-     xlims = (10^-10, 2*10^0), xticks = 10.0 .^ (-10:1:0),
-     ylims = (10^-5, 10^0), yticks = 10.0 .^ (-5:1:0), minorticks = 10)
+plot(wp, [labels1; labels3]; title = "Robertson benchmark",
+     color = permutedims([repeat([1],2)..., 3, 5, repeat([4], 2)..., 6]))
 ```
 
 Again, we see that the MPRK schemes are in general only beneficial if low accuracy is acceptable.
@@ -224,10 +218,8 @@ wp = work_precision_adaptive(prob, algs, labels, abstols, reltols, alg_ref;
                             adaptive_ref = true, compute_error)
 
 # plot work-precision diagram
-plot(wp, labels; title = "Robertson benchmark", legend = :outerright,
-     color = permutedims([repeat([1], 3)..., repeat([3], 2)..., repeat([4], 2)..., :black, repeat([5], 9)...]),
-     xlims = (10^-4, 5*10^1), xticks = 10.0 .^ (-5:1:2),
-     ylims = (10^-5, 10^0), yticks = 10.0 .^ (-5:1:0), minorticks = 10)
+plot(wp, labels; title = "Robertson benchmark",
+     color = permutedims([repeat([1], 3)..., repeat([3], 2)..., repeat([4], 2)..., :black, repeat([5], 9)...]))
 ```
 
 Notably, the errors of the second-order methods and the `MPDeC` methods do not decrease when stricter tolerances are used.
@@ -247,10 +239,8 @@ work_precision_adaptive!(wp, prob, algs2, labels2, abstols, reltols, alg_ref;
                                adaptive_ref = true, compute_error, isoutofdomain=isnegative)
 
 # plot work-precision diagram
-plot(wp, [labels1; labels2]; title = "Robertson benchmark", legend = :bottomleft,
-     color = permutedims([1, 3, repeat([5], 3)..., repeat([6], 4)...]),
-     xlims = (10^-5, 10^2), xticks = 10.0 .^ (-14:1:3),
-     ylims = (10^-6, 10^0), yticks = 10.0 .^ (-5:1:0), minorticks = 10)
+plot(wp, [labels1; labels2]; title = "Robertson benchmark",
+     color = permutedims([1, 3, repeat([5], 3)..., repeat([6], 4)...]))
 ```
 
 Here too, some methods show that the error does not decrease even though stricter tolerances are used.
@@ -266,10 +256,8 @@ work_precision_adaptive!(wp, prob, algs3, labels3, abstols, reltols, alg_ref;
                                adaptive_ref = true, compute_error, isoutofdomain=isnegative)
 
 # plot work-precision diagram
-plot(wp, [labels1; labels3]; title = "Robertson benchmark", legend = :topright,
-     color = permutedims([1, 3, repeat([4], 2)..., 5]),
-     xlims = (10^-4, 2*10^0), xticks = 10.0 .^ (-11:1:0),
-     ylims = (10^-5, 10^0), yticks = 10.0 .^ (-5:1:0), minorticks = 10)
+plot(wp, [labels1; labels3]; title = "Robertson benchmark",
+     color = permutedims([1, 3, repeat([4], 2)..., 5]))
 ```
 
 ## Package versions
