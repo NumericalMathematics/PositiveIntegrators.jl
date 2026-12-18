@@ -252,10 +252,10 @@ For fixed time step sizes we can also consider `MPE()`, `SSPMPRK43()` and the va
 # choose MPRK methods to compare
 algs = [MPE(); algs; SSPMPRK43(); 
         MPLM22(); MPLM33(); MPLM43();
-        MPLM54(); MPLM75(); MPLM106()]
+        MPLM54(); MPLM75(); MPLM106(); SSPMPLM32()]
 labels = ["MPE"; labels; "SSPMPRK43";
           "MPLM22"; "MPLM33"; "MPLM43";
-          "MPLM54"; "MPLM75"; "MPLM106"]
+          "MPLM54"; "MPLM75"; "MPLM106"; "SSPMPLM32"]
 
 # compute work-precision data
 wp = work_precision_fixed(prob, algs, labels, dts, alg_ref;
@@ -263,10 +263,10 @@ wp = work_precision_fixed(prob, algs, labels, dts, alg_ref;
 
 # plot work-precision diagram
 plot(wp, labels; title = "Diffusion benchmark",
-     color = permutedims([5,repeat([1], 3)..., 2, repeat([3], 2)..., repeat([4], 2)..., :black, repeat([5], 9)..., 2, repeat([13], 6)...]))
+     color = permutedims([5,repeat([1], 3)..., 2, repeat([3], 2)..., repeat([4], 2)..., :black, repeat([5], 9)..., 2, repeat([13], 6)..., 14]))
 ```
 
-Besides `MPLM22()` all other MPLM schemes show instabilities, see also the discussion of the [numerical stability of Patankar-type Schemes](@ref benchmark-stability). 
+Besides `MPLM22()` and `SSPMPLM32()` all other MPLM schemes show instabilities, see also the discussion of the [numerical stability of Patankar-type Schemes](@ref benchmark-stability). 
 As an example, we plot the numerical solutions computed with `MPLM22()` and `MPLM43()`.
 
 ```@example DIFFU
@@ -325,7 +325,7 @@ wp = work_precision_fixed(prob, algs, labels, dts, alg_ref;
 
 #plot work-precision diagram
 plot(wp, labels; title = "Diffusion benchmark",
-     color = permutedims([5,repeat([1], 3)..., 2, repeat([3], 2)..., repeat([4], 2)..., :black, repeat([5], 9)..., 2, repeat([13], 6)...]))
+     color = permutedims([5,repeat([1], 3)..., 2, repeat([3], 2)..., repeat([4], 2)..., :black, repeat([5], 9)..., 2, repeat([13], 6)..., 14]))
 ```
 
 We choose `MPRK22(1.0)`, `MPDeC(2)` and `MPLM22()` for comparisons with other schemes from [OrdinaryDiffEq.jl](https://docs.sciml.ai/OrdinaryDiffEq/stable/).

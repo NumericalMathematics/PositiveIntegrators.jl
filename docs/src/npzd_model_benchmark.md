@@ -277,10 +277,10 @@ For fixed time step sizes we can also consider `MPE()`, `SSPMPRK43()` and the va
 # choose MPRK methods to compare
 algs = [MPE(); algs; SSPMPRK43(); 
         MPLM22(); MPLM33(); MPLM43();
-        MPLM54(); MPLM75(); MPLM106()]
+        MPLM54(); MPLM75(); MPLM106(); SSPMPLM32()]
 labels = ["MPE"; labels; "SSPMPRK43";
           "MPLM22"; "MPLM33"; "MPLM43";
-          "MPLM54"; "MPLM75"; "MPLM106"]
+          "MPLM54"; "MPLM75"; "MPLM106"; "SSPMPLM32"]
 
 # compute work-precision data
 wp = work_precision_fixed(prob, algs, labels, dts, alg_ref;
@@ -288,13 +288,13 @@ wp = work_precision_fixed(prob, algs, labels, dts, alg_ref;
 
 # plot work-precision diagram
 plot(wp, labels; title = "NPZD benchmark",
-     color = permutedims([5,repeat([1], 3)..., 2, repeat([3], 2)..., repeat([4], 2)..., :black, repeat([5], 5)..., repeat([6], 4)..., 7, repeat([13], 6)...]))
+     color = permutedims([5,repeat([1], 3)..., 2, repeat([3], 2)..., repeat([4], 2)..., :black, repeat([5], 5)..., repeat([6], 4)..., 7, repeat([13], 6)..., 14]))
 ```
 
 Apart from `MPE()` the one-step schemes behave very similarly.
 Only for the smallest time step sizes does the fourth-order scheme `MPRK104` yield slightly smaller errors than the third-order schemes for the same computing time.
 The MPLM schemes yield larger errors than the MPRK schemes for the two largest step sizes ``Δt = 1.0`` and ``Δt = 0.5``.
-For ``Δt ≤ 1/16``, the errors of `MPLM22()`, `MPLM33()` and `MPLM43()` are in the range of those of the second- and third-order MPRK schemes.
+For ``Δt ≤ 1/16``, the errors of `MPLM22()`, `MPLM33()` and `MPLM43()` are in the range of those of the second- and third-order MPRK schemes, and the errors of `SSPMPLM32()` are in the range of those of the second-order MPRK schemes.
 In contrast, the errors of the higher-order schemes `MPLM54()`, `MPLM75()` and `MPLM106()` are larger than those of the third-order MPRK schemes for all step sizes except the smallest one, mostly by more than an order of magnitude.
 We choose `MPRK22(1.0)`, `MPRK43I(1.0, 0.5)` and `MPLM43()` for comparisons with other schemes from [OrdinaryDiffEq.jl](https://docs.sciml.ai/OrdinaryDiffEq/stable/).
 First, we compare these methods with other second- and third-order schemes.
@@ -351,7 +351,7 @@ wp = work_precision_fixed(prob, algs, labels, dts, alg_ref;
 
 #plot work-precision diagram
 plot(wp, labels; title = "NPZD benchmark",
-     color = permutedims([5,repeat([1], 3)..., 2, repeat([3], 2)..., repeat([4], 2)..., :black, repeat([5], 5)..., repeat([6], 4)..., 7, repeat([13], 6)...]))
+     color = permutedims([5,repeat([1], 3)..., 2, repeat([3], 2)..., repeat([4], 2)..., :black, repeat([5], 5)..., repeat([6], 4)..., 7, repeat([13], 6)..., 14]))
 ```
 
 ```@example NPZD
