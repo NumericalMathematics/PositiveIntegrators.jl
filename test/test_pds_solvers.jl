@@ -3909,8 +3909,10 @@ end
         end
     end
 
+    # Small time step sizes are required to observe the order for the nonconservative
+    # problems.
     @testset "Convergence, s = $s" for s in (1, 2, 2.5, 3)
-        dts = 0.5 .^ (5:10)
+        dts = 0.5 .^ (7:12)
         for prob in (prob_pds_linmod, prob_pds_linmod_inplace,
                      prob_pds_linmod_nonconservative,
                      prob_pds_linmod_nonconservative_inplace)
