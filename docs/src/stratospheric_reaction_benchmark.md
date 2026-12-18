@@ -33,26 +33,29 @@ function stratreac_plot(sols, labels = fill("", length(sols)), sol_ref = nothing
     yguide = ["O¹ᴰ" "O" "O₃" "O₂" "NO" "NO₂"]
     ylims = [(-20, 120) (-1e8, 7e8) (2e11, 6e11) (1.69699e16, 1.69705e16) (-2e6, 1.2e7) (1.084e9,
                                                                                          1.098e9)]
+    yticks = permutedims([0:50:100, 0:3e8:6e8, 2e11:2e11:6e11,
+                          1.69700e16:2e11:1.69704e16, 0:5e6:1e7, 1.085e9:5e6:1.095e9])
+    size = (900, 750)
     legend = :outertop
     legend_column = -1
     widen = true
 
     if !isnothing(sol_ref)
-        p = plot(ref_sol; layout, linestyle = :dash, label = "Ref.", linewidth,
+        p = plot(ref_sol; layout, size, linestyle = :dash, label = "Ref.", linewidth,
                  plotdensity = 1000)
         for (sol, label) in zip(sols, labels)
             plot!(p, sol; xguide, xguidefontsize, xticks, tickfontsize, yguide, legend,
-                  legend_column, widen, ylims, linewidth, label, denseplot = false)
+                  legend_column, widen, ylims, yticks, linewidth, label, denseplot = false)
         end
     else
-        p = plot(sols[1]; layout, xguide, xguidefontsize, xticks, tickfontsize, yguide,
-                 legend, legend_column, widen, ylims, linewidth,
+        p = plot(sols[1]; layout, size, xguide, xguidefontsize, xticks, tickfontsize,
+                 yguide, legend, legend_column, widen, ylims, yticks, linewidth,
                  label = labels[1], plotdensity = 1000)
         if length(sols) > 1
             for (sol, label) in zip(sols[2:end], labels[2:end])
                 plot!(p, sol; layout, xguide, xguidefontsize, xticks, tickfontsize, yguide,
                       legend, legend_column, widen, label, denseplot = false, linewidth,
-                      ylims)
+                      ylims, yticks)
             end
         end
     end
