@@ -46,9 +46,10 @@
 # 3. `patankar_solve!` (or `patankar_solve`) solves the scaled system for y and computes
 #    x[j] = finite_denominator(σ[j]) * s[j] * y[j].
 # A solve is successful if the entries of M are finite, the linear solver reports
-# success, and x is finite. If the entries of M are not finite, the linear solver is not
-# called, since some linear solvers (e.g., `SVDFactorization`) throw an exception for
-# them. `stats.nsolve` counts the calls of the linear solver (see `count_linear_solve!`).
+# success, and x is finite and, for dt > 0, nonnegative (see `isvalid_solution`). If the
+# entries of M are not finite, the linear solver is not called, since some linear solvers
+# (e.g., `SVDFactorization`) throw an exception for them. `stats.nsolve` counts the
+# calls of the linear solver (see `count_linear_solve!`).
 
 # Count a call of the linear solver in the statistics `stats` of the integrator; tests
 # of internal functions pass `nothing`.
@@ -350,9 +351,20 @@ end
     return M_scaled, factors, finite
 end
 
+# Check whether an entry of the solution of a Patankar system is finite and, if
+# `nonnegative` is true, nonnegative. For dt > 0, the exact solution is nonnegative,
+# since M is a nonsingular M-matrix. This can be lost in floating point arithmetic: if
+# σ[j] is smaller than the rounding error of the diagonal entry σ[j] + B[j, j], the
+# column sum σ[j] > 0 of M vanishes. If this happens in all columns, M is numerically
+# singular, and the linear solver can return large negative values with a successful
+# return code. For an integration backward in time (dt < 0), M is in general not an
+# M-matrix and negative values are valid, so the callers pass `nonnegative = dt > 0`.
+@inline isvalid_solution(x, nonnegative) = isfinite(x) & (!nonnegative | (x >= zero(x)))
+
 # Solve the Patankar system M w = rhs and return x = finite_denominator.(σ) .* w and
-# whether the solve was successful. M can be modified.
-@inline function patankar_solve(M, rhs, σ, linsolve, stats)
+# whether the solve was successful. M can be modified. If `nonnegative` is true, solutions
+# with negative entries are not successful (see `isvalid_solution`).
+@inline function patankar_solve(M, rhs, σ, linsolve, stats, nonnegative = true)
     M_scaled, factors, finite_matrix = scale_columns(M, σ, rhs)
     if !finite_matrix
         # Some linear solvers (e.g., `SVDFactorization`) throw for non-finite entries.
@@ -363,7 +375,7 @@ end
     count_linear_solve!(stats)
     sol = solve(LinearProblem(M_scaled, rhs), linsolve_algorithm(linsolve, M_scaled))
     x = factors .* sol.u
-    return x, linsolve_successful(sol) && all(isfinite, x)
+    return x, linsolve_successful(sol) && all(xi -> isvalid_solution(xi, nonnegative), x)
 end
 
 # In-place version: solve the Patankar system M w = b with the linear solver cache
@@ -372,7 +384,7 @@ end
 # after its last read of σ[j], but x must not alias M or b. If the entries of M are not
 # finite, the linear solver is not called, and x contains the factors of
 # `scale_columns!`.
-@inline function patankar_solve!(x, M, b, σ, linsolve, stats)
+@inline function patankar_solve!(x, M, b, σ, linsolve, stats, nonnegative = true)
     # x stores the factors finite_denominator(σ[j]) * s[j] until y is known
     finite_matrix = scale_columns!(x, M, σ, b)
     # Some linear solvers (e.g., `SVDFactorization`) throw for non-finite entries.
@@ -386,16 +398,16 @@ end
     count_linear_solve!(stats)
     sol = solve!(linsolve)
     y = sol.u
-    # Compute x and check that it is finite in a single loop without branches.
-    # This is significantly faster than `x .*= y` followed by `all(isfinite, x)`, which
-    # branches on each entry to stop at the first non-finite value.
-    finite = true
+    # Compute x and check its entries in a single loop without branches. This is
+    # significantly faster than `x .*= y` followed by a check with `all`, which branches
+    # on each entry to stop at the first invalid value.
+    valid = true
     for i in eachindex(x, y)
         xi = x[i] * y[i]
         x[i] = xi
-        finite &= isfinite(xi)
+        valid &= isvalid_solution(xi, nonnegative)
     end
-    return linsolve_successful(sol) && finite
+    return linsolve_successful(sol) && valid
 end
 
 ### basic_patankar_step, basic_patankar_step! ##################################################
@@ -410,14 +422,14 @@ end
                                      P2 = P, scales = nothing)
     rhs = v + dt * diag(P2)
     M = build_mprk_matrix(P, σ, dt, d, scales)
-    return patankar_solve(M, rhs, σ, linsolve, stats)
+    return patankar_solve(M, rhs, σ, linsolve, stats, dt > zero(dt))
 end
 
 # Version for ConservativePDSFunctions (conservative PDS)
 function basic_patankar_step(v, P, σ, dt, linsolve, stats, d::Nothing, P2 = P,
                              scales = nothing)
     M = build_mprk_matrix(P, σ, dt, nothing, scales)
-    return patankar_solve(M, v, σ, linsolve, stats)
+    return patankar_solve(M, v, σ, linsolve, stats, dt > zero(dt))
 end
 
 # in-place implementations
@@ -453,5 +465,5 @@ end
 # right-hand side `linsolve.b`
 @inline function build_and_solve!(u, P, σ, dt, d, linsolve, stats, scales = nothing)
     build_mprk_matrix!(P, P, σ, dt, d, scales)
-    return patankar_solve!(u, P, linsolve.b, σ, linsolve, stats)
+    return patankar_solve!(u, P, linsolve.b, σ, linsolve, stats, dt > zero(dt))
 end
