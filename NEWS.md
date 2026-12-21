@@ -67,6 +67,10 @@ for human readability.
   a diffusion equation with spatially varying diffusion coefficient
 - Fourth-order MPRK method `MPRK104` of Izgin, Ketcheson, and Meister
 - Second-order SSP-based MPLM method `SSPMPLM32` of Zhu, Huang, and Yang
+- BBKS methods `BBKS1` and `BBKS2` of Bruggeman et al. and modified BBKS methods
+  `mBBKS1` and `mBBKS2` of Broekhuizen et al., including the generalization of the
+  second-order methods by Ávila, Kopecz, and Meister. They preserve all linear
+  invariants and can be applied to every `ODEProblem` with positive solution
 
 ## Changes when updating to v0.2 from v0.1.x
 
