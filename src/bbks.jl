@@ -21,9 +21,8 @@
 #
 # and L = sum_{i in M} log(uprev[i] / σ[i]). In both cases, 1 <= H'(s) <= |M|. Hence, the
 # root is unique and lies between s and s - H(s) for each s, which we use to safeguard
-# Newton's method by bisection. Moreover, |H''(s)| <= H'(s). Newton's method for p = prod(v[i] / uprev[i]) starting at
-# p = 0, see Ávila, Kopecz, and Meister (2020), does not work for r < 1, since the
-# derivative is infinite at p = 0.
+# Newton's method by bisection. Moreover, |H''(s)| <= H'(s), which bounds the error after
+# a Newton step (see `bbks_root`).
 # As the linear invariants are preserved for every c and v is positive for every s, both
 # properties do not depend on the accuracy of the computed root.
 
