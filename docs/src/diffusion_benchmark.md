@@ -125,7 +125,8 @@ p4 = plot_diffusion_xt(sol_MPDeC10, "MPDeC(10)");
 plot(p1, p2, p3, p4, layout=(2,2))
 ```
 
-Next, we compare these three schemes with a selection of second- and third-order stiff solvers from [OrdinaryDiffEq.jl](https://docs.sciml.ai/OrdinaryDiffEq/stable/). 
+Next, we compare these three schemes with a selection of second- and third-order stiff solvers from [OrdinaryDiffEq.jl](https://docs.sciml.ai/OrdinaryDiffEq/stable/).
+To guarantee nonnegative solutions of these methods, we select the solver option `isoutofdomain = isnegative`.
 
 ```@example DIFFU
 # select reference MPRK methods
@@ -139,9 +140,9 @@ labels2 = ["TRBDF2"; "Kvaerno3"; "KenCarp3"; "Rodas3"; "ROS2"; "ROS3"; "Rosenbro
 # compute work-precision data
 wp = work_precision_adaptive(prob, algs1, labels1, abstols, reltols, alg_ref;
                                adaptive_ref = true, compute_error)
-# add work-precision data
+# add work-precision data with isoutofdomain = isnegative
 work_precision_adaptive!(wp, prob, algs2, labels2, abstols, reltols, alg_ref;
-                               adaptive_ref = true, compute_error)
+                               adaptive_ref = true, compute_error, isoutofdomain = isnegative)
 
 # plot work-precision diagram
 plot(wp, [labels1; labels2]; title = "Diffusion benchmark",
@@ -159,7 +160,7 @@ wp = work_precision_adaptive(prob, algs1, labels1, abstols, reltols, alg_ref;
                                adaptive_ref = true, compute_error)
 # add work-precision data with isoutofdomain = isnegative
 work_precision_adaptive!(wp, prob, algs3, labels3, abstols, reltols, alg_ref;
-                               adaptive_ref = true, compute_error)
+                               adaptive_ref = true, compute_error, isoutofdomain = isnegative)
 
 # plot work-precision diagram
 plot(wp, [labels1; labels3]; title = "Diffusion benchmark",
@@ -199,7 +200,8 @@ labels1 = ["MPRK22(1.0)"; "SSPMPRK22(0.5, 1.0)"; "MPDeC(2)"]
 wp = work_precision_adaptive(prob, algs1, labels1, abstols, reltols, alg_ref;
                                adaptive_ref = true, compute_error)
 # add work-precision data with isoutofdomain = isnegative
-work_precision_adaptive!(wp, prob, algs2, labels2, abstols, reltols, alg_ref; adaptive_ref = true, compute_error)
+work_precision_adaptive!(wp, prob, algs2, labels2, abstols, reltols, alg_ref;
+                               adaptive_ref = true, compute_error, isoutofdomain = isnegative)
 
 # plot work-precision diagram
 plot(wp, [labels1; labels2]; title = "Diffusion benchmark",
@@ -213,7 +215,8 @@ Finally, we compare `MPRK43I(0.5, 0.75)` and `MPRK22(1.0)` to [recommended solve
 wp = work_precision_adaptive(prob, algs1, labels1, abstols, reltols, alg_ref;
                                adaptive_ref = true, compute_error)
 # add work-precision data with isoutofdomain = isnegative
-work_precision_adaptive!(wp, prob, algs3, labels3, abstols, reltols, alg_ref;adaptive_ref = true, compute_error)
+work_precision_adaptive!(wp, prob, algs3, labels3, abstols, reltols, alg_ref;
+                               adaptive_ref = true, compute_error, isoutofdomain = isnegative)
 
 # plot work-precision diagram
 plot(wp, [labels1; labels3]; title = "Diffusion benchmark",
