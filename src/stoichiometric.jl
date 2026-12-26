@@ -74,8 +74,26 @@ struct StoichiometricFunction{iip, specialize, TS, R, PrototypeR, StdRHS, Ta, LI
     linear_invariants::LI
 end
 
+# define behavior of StoichiometricFunction for non-existing fields (as for the PDS
+# function types; the body is not moved into a shared function, so that field
+# accesses with constant symbols stay type-stable without inlining, e.g., with
+# coverage enabled)
 function Base.getproperty(obj::StoichiometricFunction, sym::Symbol)
-    return problem_function_getproperty(obj, sym)
+    if sym === :mass_matrix
+        return I
+    elseif sym in fieldnames(typeof(obj))
+        return getfield(obj, sym)
+    elseif obj.std_rhs isa SciMLBase.AbstractODEFunction
+        val = getproperty(obj.std_rhs, sym)
+        if sym === :sparsity && val === nothing
+            return getproperty(obj.std_rhs, :jac_prototype)
+        end
+        return val
+    elseif sym === :jac_prototype || sym === :sparsity || sym === :sys
+        return nothing
+    else
+        return getfield(obj, sym)
+    end
 end
 
 # Most general constructor for StoichiometricProblems

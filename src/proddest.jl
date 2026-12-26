@@ -65,12 +65,6 @@ end
 
 # define behavior of PDSFunctions for non-existing fields
 function Base.getproperty(obj::PDSFunction, sym::Symbol)
-    return problem_function_getproperty(obj, sym)
-end
-
-# Behavior of the function types of all problem types of this package for
-# non-existing fields: they are taken from `std_rhs` if it is an `ODEFunction`.
-function problem_function_getproperty(obj, sym::Symbol)
     if sym === :mass_matrix
         return I
     elseif sym in fieldnames(typeof(obj))
@@ -300,7 +294,21 @@ end
 
 # define behavior of ConservativePDSFunction for non-existing fields
 function Base.getproperty(obj::ConservativePDSFunction, sym::Symbol)
-    return problem_function_getproperty(obj, sym)
+    if sym === :mass_matrix
+        return I
+    elseif sym in fieldnames(typeof(obj))
+        return getfield(obj, sym)
+    elseif obj.std_rhs isa SciMLBase.AbstractODEFunction
+        val = getproperty(obj.std_rhs, sym)
+        if sym === :sparsity && val === nothing
+            return getproperty(obj.std_rhs, :jac_prototype)
+        end
+        return val
+    elseif sym === :jac_prototype || sym === :sparsity || sym === :sys
+        return nothing
+    else
+        return getfield(obj, sym)
+    end
 end
 
 # `remake(::ODEProblem)` calls `remake(prob.f; f, initialization_data)`.
