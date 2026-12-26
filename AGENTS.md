@@ -63,8 +63,9 @@ never stage them, so do not use `git add -A` or `git add .`.
 - `src/stoichiometric.jl`: the problem type `StoichiometricProblem` for
   `u' = S r(u)` (constant stoichiometric matrix `S`, reaction rates `r`). No
   scheme of this package uses it yet; the schemes for PDS reject it. It shares
-  `remake` and `getproperty` with the PDS types (helpers in
-  `src/proddest.jl`).
+  the `remake` helpers in `src/proddest.jl` with the PDS types. Keep the body
+  of `getproperty` in each function type: moving it into a shared function
+  makes field accesses type-unstable without inlining (coverage runs in CI).
 - Building blocks shared by all schemes:
   - `src/mprk_common.jl`: Patankar weight denominators with the small
     constant (`add_small_constant`), allocation of production matrices
