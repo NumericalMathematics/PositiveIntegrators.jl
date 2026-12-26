@@ -65,6 +65,12 @@ end
 
 # define behavior of PDSFunctions for non-existing fields
 function Base.getproperty(obj::PDSFunction, sym::Symbol)
+    return problem_function_getproperty(obj, sym)
+end
+
+# Behavior of the function types of all problem types of this package for
+# non-existing fields: they are taken from `std_rhs` if it is an `ODEFunction`.
+function problem_function_getproperty(obj, sym::Symbol)
     if sym === :mass_matrix
         return I
     elseif sym in fieldnames(typeof(obj))
@@ -294,21 +300,7 @@ end
 
 # define behavior of ConservativePDSFunction for non-existing fields
 function Base.getproperty(obj::ConservativePDSFunction, sym::Symbol)
-    if sym === :mass_matrix
-        return I
-    elseif sym in fieldnames(typeof(obj))
-        return getfield(obj, sym)
-    elseif obj.std_rhs isa SciMLBase.AbstractODEFunction
-        val = getproperty(obj.std_rhs, sym)
-        if sym === :sparsity && val === nothing
-            return getproperty(obj.std_rhs, :jac_prototype)
-        end
-        return val
-    elseif sym === :jac_prototype || sym === :sparsity || sym === :sys
-        return nothing
-    else
-        return getfield(obj, sym)
-    end
+    return problem_function_getproperty(obj, sym)
 end
 
 # `remake(::ODEProblem)` calls `remake(prob.f; f, initialization_data)`.
@@ -317,6 +309,11 @@ end
 # another PDS function of the same type and with the same `iip` is supported.
 function SciMLBase.remake(PD::Union{PDSFunction, ConservativePDSFunction};
                           f = missing, initialization_data = nothing)
+    return replace_problem_function(PD, f, initialization_data)
+end
+
+# Shared by the function types of all problem types of this package
+function replace_problem_function(PD, f, initialization_data)
     name = nameof(typeof(PD))
     if initialization_data !== nothing
         throw(ArgumentError("$name does not support initialization data."))
@@ -337,9 +334,16 @@ end
 function SciMLBase.remake(prob::ODEProblem{<:Any, <:Any, iip, <:Any, <:Any, <:Any,
                                            <:AbstractPDSProblem};
                           f = missing, kwargs...) where {iip}
+    return remake_problem(prob; f, kwargs...)
+end
+
+# Shared by all problem types of this package
+function remake_problem(prob::ODEProblem{<:Any, <:Any, iip}; f = missing,
+                        kwargs...) where {iip}
     new_prob = invoke(SciMLBase.remake, Tuple{ODEProblem}, prob; f, kwargs...)
     f === missing || f === prob.f || return new_prob
-    new_f = remake_pds_function(prob.f, prob.u0, prob.tspan, new_prob.u0, new_prob.tspan)
+    new_f = remake_problem_function(prob.f, prob.u0, prob.tspan, new_prob.u0,
+                                    new_prob.tspan)
     new_f === new_prob.f && return new_prob
     return ODEProblem{iip}(new_f, new_prob.u0, new_prob.tspan, new_prob.p,
                            new_prob.problem_type; new_prob.kwargs...)
@@ -347,9 +351,9 @@ end
 
 # Return `PD` if it can be used with `u0` and `tspan`, otherwise a copy of `PD`
 # with prototypes of the new element type.
-function remake_pds_function(PD, u0_old, tspan_old, u0, tspan)
+function remake_problem_function(PD, u0_old, tspan_old, u0, tspan)
     if size(u0) != size(u0_old) && has_size_dependent_data(PD)
-        throw(ArgumentError("`remake` cannot change the size of `u0` for a problem whose $(nameof(typeof(PD))) stores prototypes or linear invariants; construct a new problem instead."))
+        throw(ArgumentError("`remake` cannot change the size of `u0` for a problem whose $(nameof(typeof(PD))) stores data whose size depends on `u0` (prototypes, linear invariants, or a stoichiometric matrix); construct a new problem instead."))
     end
     T_old = typeof(zero(eltype(u0_old)) / oneunit(first(tspan_old)))
     T = typeof(zero(eltype(u0)) / oneunit(first(tspan)))

@@ -60,6 +60,11 @@ never stage them, so do not use `git add -A` or `git add .`.
   - The keyword argument `linear_invariants` (rows are the linear invariants)
     is experimental: it is only stored and used in tests, not read by the
     solvers.
+- `src/stoichiometric.jl`: the problem type `StoichiometricProblem` for
+  `u' = S r(u)` (constant stoichiometric matrix `S`, reaction rates `r`). No
+  scheme of this package uses it yet; the schemes for PDS reject it. It shares
+  `remake` and `getproperty` with the PDS types (helpers in
+  `src/proddest.jl`).
 - Building blocks shared by all schemes:
   - `src/mprk_common.jl`: Patankar weight denominators with the small
     constant (`add_small_constant`), allocation of production matrices

@@ -67,6 +67,9 @@ for human readability.
   a diffusion equation with spatially varying diffusion coefficient
 - Fourth-order MPRK method `MPRK104` of Izgin, Ketcheson, and Meister
 - Second-order SSP-based MPLM method `SSPMPLM32` of Zhu, Huang, and Yang
+- Problem type `StoichiometricProblem` for systems `u' = S r(u)` with constant
+  stoichiometric matrix `S` and reaction rates `r`. It can be solved with the
+  solvers of OrdinaryDiffEq.jl
 
 ## Changes when updating to v0.2 from v0.1.x
 

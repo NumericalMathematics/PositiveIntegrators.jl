@@ -54,6 +54,7 @@ end
 # 2. Export functionality defining the public API
 export PDSFunction, PDSProblem
 export ConservativePDSFunction, ConservativePDSProblem
+export StoichiometricFunction, StoichiometricProblem
 
 export MPE, MPRK22, MPRK43I, MPRK43II, MPRK104
 export MPRKO22
@@ -83,6 +84,9 @@ function get_numsteps_SanduProjection end
 
 # production-destruction systems
 include("proddest.jl")
+
+# systems of the form u' = S r(u) with stoichiometric matrix S
+include("stoichiometric.jl")
 
 # building blocks shared by all schemes
 include("mprk_common.jl")
