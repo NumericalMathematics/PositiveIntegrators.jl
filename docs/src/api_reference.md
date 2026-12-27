@@ -9,6 +9,7 @@ CurrentModule = PositiveIntegrators
 ```@docs
 ConservativePDSProblem
 PDSProblem
+StoichiometricProblem
 ```
 
 ## Example problems
