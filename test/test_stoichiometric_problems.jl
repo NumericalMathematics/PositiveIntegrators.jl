@@ -359,7 +359,12 @@ end
             @test prob_remade.f.jac_prototype isa SparseMatrixCSC{Double64}
             @test prob_remade.f.std_rhs.f === f!
         end
-        sol = solve(prob_remade, Rosenbrock23())
+        # With the lowest compatible version of LinearSolve.jl, sparse matrices with
+        # `Double64` entries can only be factorized with Sparspak.jl, which is not
+        # loaded in the tests. Hence, an explicit solver is used for the sparse
+        # `jac_prototype`.
+        alg = std_rhs isa SciMLBase.ODEFunction ? Tsit5() : Rosenbrock23()
+        sol = solve(prob_remade, alg)
         @test eltype(sol.u[end]) == Double64
     end
 
@@ -395,6 +400,11 @@ end
     @test f.analytic === nothing
     @test f.linear_invariants === nothing
     @test_throws Exception f.non_existent_field_xyz
+
+    # An `ODEFunction` without `jac_prototype` has neither a sparsity pattern
+    f = StoichiometricProblem(S, r!, u0, tspan; std_rhs = SciMLBase.ODEFunction(rhs!)).f
+    @test f.jac_prototype === nothing
+    @test f.sparsity === nothing
 
     f = StoichiometricProblem(S, r!, u0, tspan;
                               std_rhs = SciMLBase.ODEFunction(rhs!; jac_prototype)).f
